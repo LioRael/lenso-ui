@@ -1353,6 +1353,13 @@ export function createControlLens(
     const previous = requested;
     lens.setActive(glass.isConnected && requested);
     requested = previous;
+    if (disabledOptics) {
+      delete member.fit;
+      if (!shared.members.length && shared.graph) {
+        shared.graph.filter.remove();
+        delete shared.graph;
+      }
+    }
   });
   prepare();
   return lens;

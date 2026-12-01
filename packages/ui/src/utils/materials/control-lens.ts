@@ -195,12 +195,17 @@ export function createKnobRefraction(
   return {
     update(lift: number) {
       amount = Math.min(1, Math.max(0, lift));
-      lens.setActive(amount > 0.01);
+      if (amount <= 0.01) {
+        lens.setActive(false);
+        return;
+      }
       if (active) {
         surface.lenses.set(lens, amount);
         surface.paint(Math.max(...surface.lenses.values()));
       }
+      // Stage the current lift before activation so its first frame fits the knob once.
       lens.update(amount);
+      lens.setActive(true);
     },
     destroy() {
       lens.destroy();

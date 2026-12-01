@@ -98,11 +98,17 @@ for (const engine of [chromium, webkit]) {
       (e) => e.style.backgroundImage === "none",
       await track.elementHandle(),
     );
+    const heldFilter = await track.locator("[data-control-lens-content]").evaluateHandle((e) => {
+      const id = e.style.filter.match(/#([^")]+)/)?.[1];
+      return document.getElementById(id);
+    });
+    assert.equal(await heldFilter.evaluate((e) => e?.isConnected), true);
     await changeScope.evaluate((button) => button.click());
     await page.waitForFunction(
       ([e, paint]) => e.style.backgroundImage === paint,
       [await track.elementHandle(), originalPaint],
     );
+    assert.equal(await heldFilter.evaluate((e) => e.isConnected), false);
     await page.mouse.up();
     assert.equal(await playback.getAttribute("aria-checked"), "true");
     const trigger = page.getByRole("button", { name: "Choose animal" });
