@@ -1,0 +1,23 @@
+apps/docs/test/glass-refraction-scope.mjs
+  s_22a23ac556190c::t_074426477cc1be 101-105,111
+packages/glass/src/control-lens.ts
+  s_22a23ac556190c::t_074426477cc1be 1356-1362
+packages/ui/src/utils/materials/control-lens.ts
+  s_22a23ac556190c::t_074426477cc1be 198-201,206,208
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "28faef79965e02ba4ed16a879b0d69c4716b45e1",
+  "prompts": {},
+  "sessions": {
+    "s_22a23ac556190c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23116-8e2d-7940-abfe-92c5d4418559",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "LioRael <leo@lenso.dev>"
+    }
+  }
+}
