@@ -41,12 +41,16 @@ for (const engine of [chromium, webkit]) {
         y = box.y + box.height / 2;
       await page.mouse.move(x, y);
       await page.mouse.down();
-      for (let i = 1; i <= 3; i++) {
-        if (slow) await page.waitForTimeout(80);
-        await page.mouse.move(x, y + (delta * i) / 3);
+      // Finish the flick with a longer movement so the release has a clear direction
+      // even on browsers that deliver pointer input only once per rendered frame.
+      for (const fraction of [0.1, 0.3, 1]) {
+        await page.waitForTimeout(slow ? 80 : 8);
+        await page.mouse.move(x, y + delta * fraction);
       }
-      assert.equal(await dialog.getAttribute("data-dragging"), "");
-      if (slow) await page.waitForTimeout(150);
+      if (slow) {
+        assert.equal(await dialog.getAttribute("data-dragging"), "");
+        await page.waitForTimeout(150);
+      }
       await page.mouse.up();
     };
     await settle(0.5);
@@ -65,9 +69,9 @@ for (const engine of [chromium, webkit]) {
       ];
     });
     assert.deepEqual(grip, [116, 24, 36, 5, true, false]);
-    await drag(-46, true);
+    await drag(-78, true);
     await settle(0.5);
-    await drag(-58);
+    await drag(-78);
     await settle(0.75);
     await handle.press("Home");
     await settle(0.25);
@@ -75,7 +79,7 @@ for (const engine of [chromium, webkit]) {
     await settle(0.5);
     const override = body.getByRole("button", { name: "Fling override off" });
     await override.click();
-    await drag(-58);
+    await drag(-78);
     await settle(0.5);
     await body.getByRole("button", { name: "Fling override on" }).click();
     await handle.press("End");

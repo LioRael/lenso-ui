@@ -82,7 +82,9 @@ try {
           }
         }
       }
-      const response = await page.goto(`${base}en/docs/react/components/button`);
+      const response = await page.goto(`${base}en/docs/react/components/button`, {
+        waitUntil: "networkidle",
+      });
       assert.equal(response.status(), 200);
       await page.locator('[data-component-story="Button"]').waitFor();
       await page.goto(`${base}cn/docs/react/components/sheet`, { waitUntil: "networkidle" });

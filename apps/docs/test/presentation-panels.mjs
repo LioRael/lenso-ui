@@ -18,7 +18,7 @@ for (const [name, engine] of [
       await keepDevFixture(page, base);
       const errors = [];
       page.on("pageerror", (error) => errors.push(error.message));
-      await page.goto(`${base}/en/docs/react/components/modal`, { waitUntil: "domcontentloaded" });
+      await page.goto(`${base}/en/docs/react/components/modal`, { waitUntil: "networkidle" });
       await page.evaluate(async () => {
         const { mount } = await import("/test/presentation-panels-fixture.tsx");
         for (const child of document.body.children)
@@ -71,7 +71,10 @@ for (const [name, engine] of [
         await modal.getByRole("button", { name: "Save changes" }).click();
         await modal.waitFor({ state: "hidden" });
         await page.getByRole("status").filter({ hasText: "Profile saved for Taylor." }).waitFor();
-        assert.equal(await profile.evaluate((e) => document.activeElement === e), true);
+        await page.waitForFunction(
+          (e) => document.activeElement === e,
+          await profile.elementHandle(),
+        );
         await profile.click();
         await modal.waitFor();
         await page.waitForFunction(
@@ -142,7 +145,10 @@ for (const [name, engine] of [
         assert.equal(await images.getAttribute("aria-checked"), "true");
         await drawer.getByRole("button", { name: "Done", exact: true }).click();
         await drawer.waitFor({ state: "hidden" });
-        assert.equal(await preferences.evaluate((e) => document.activeElement === e), true);
+        await page.waitForFunction(
+          (e) => document.activeElement === e,
+          await preferences.elementHandle(),
+        );
         await page.getByRole("button", { name: "Full-screen content", exact: true }).click();
         const full = page.getByRole("dialog", { name: "Full-screen content", exact: true });
         await full.waitFor();
