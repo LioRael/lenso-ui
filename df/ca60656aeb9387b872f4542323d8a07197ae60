@@ -1,0 +1,187 @@
+packages/tokens/src/shared/collection-field.styles.ts
+  s_22a23ac556190c::t_a2c27f5cad7d60 83,96-105,109-110
+packages/ui/test/menu-icon-motion.dom.test.tsx
+  s_22a23ac556190c::t_2909d11e7ea227 2,61-81
+  s_22a23ac556190c::t_74d33c64c15177 82-83
+packages/glass/src/panel-backdrop.ts
+  s_22a23ac556190c::t_741558e61a8a7a 108
+.changeset/menu-motion-shadow.md
+  s_22a23ac556190c::t_d4fad8ae929439 8-9
+  s_22a23ac556190c::t_ffa2ba7df5f453 1-7
+  s_22a23ac556190c::t_307cb4845f5beb 11
+  s_22a23ac556190c::t_71296a9c7316f1 10
+packages/tokens/src/materials/material.styles.ts
+  s_22a23ac556190c::t_62f048d74f60c8 389
+packages/ui/src/components/sidebar/sidebar.tsx
+  s_22a23ac556190c::t_62f048d74f60c8 5-6,13-21,29-35,41,46,61,78,98-103,129-132,136,283
+  s_22a23ac556190c::t_91b23f0f30b9d0 22-28,36-40,42-45,47-60,62-77,79-86,88-97
+  s_22a23ac556190c::t_26c3b1f5a2f840 2-4,87
+packages/glass/src/scroll-bars.ts
+  s_22a23ac556190c::t_54a53b9d61f99d 81
+  s_22a23ac556190c::t_60cacb612b240a 1-80,82-164
+packages/tokens/src/materials/scroll-bar.styles.ts
+  s_22a23ac556190c::t_db315a587af426 1-5,8-11,14-21,23-24
+  s_22a23ac556190c::t_9d4920bd9070d9 6-7,12-13,22
+packages/tokens/src/components/alert-dialog/alert-dialog.styles.ts
+  s_22a23ac556190c::t_9c08367bc2e860 19,22-25,35-40,92,97-98,102-103
+  s_22a23ac556190c::t_d4fad8ae929439 20-21
+packages/ui/src/utils/interaction/menu.ts
+  s_22a23ac556190c::t_3f2bf136cea73b 73,227-228,277
+  s_22a23ac556190c::t_ffa2ba7df5f453 10,269-276
+  s_22a23ac556190c::t_12d0e852c99558 189-193,196,246,266-268
+  s_22a23ac556190c::t_9c08367bc2e860 230-238
+docs/design/component-conventions.md
+  s_22a23ac556190c::t_d4fad8ae929439 303,499
+  s_22a23ac556190c::t_ffa2ba7df5f453 301-302,304-305
+  s_22a23ac556190c::t_50cff587421c8d 500,557-558
+packages/tokens/src/materials/index.ts
+  s_22a23ac556190c::t_db315a587af426 21
+apps/docs/test/sheet-sidebar-scroll-bars.mjs
+  s_22a23ac556190c::t_93a0d00ca2a039 33,53,97-119
+  s_22a23ac556190c::t_554050bebbcdc9 1-32,34-52,54-96,120-123
+packages/glass/src/backdrop-paints.ts
+  s_22a23ac556190c::t_741558e61a8a7a 313
+apps/docs/test/menu-fixture-page.mjs
+  s_22a23ac556190c::t_5fbca588aed10e 1-7,9-12
+  s_22a23ac556190c::t_cbe621a76611d8 8
+packages/glass/README.md
+  s_22a23ac556190c::t_307cb4845f5beb 186-187
+  s_22a23ac556190c::t_71296a9c7316f1 182-184,188-191
+  s_22a23ac556190c::t_57af67a7320300 185
+.changeset/glass-live-material.md
+  s_22a23ac556190c::t_b75fc4beb19edc 1-6
+packages/glass/src/backdrop-scheduler.ts
+  s_22a23ac556190c::t_741558e61a8a7a 55-71
+apps/docs/scripts/docs-projection.ts
+  s_22a23ac556190c::t_91b23f0f30b9d0 248-249
+THIRD_PARTY_NOTICES.md
+  s_22a23ac556190c::t_ffa2ba7df5f453 32-35
+  s_22a23ac556190c::t_71296a9c7316f1 40,45,49,56-59
+  s_22a23ac556190c::t_d4fad8ae929439 51-54
+  s_22a23ac556190c::t_c6d18e2e44dad3 36-39,41-44,46-48,50,55
+packages/ui/src/utils/interaction/menu-shape.ts
+  s_22a23ac556190c::t_12d0e852c99558 45,82,99
+  s_22a23ac556190c::t_3f2bf136cea73b 124-130
+  s_22a23ac556190c::t_ffa2ba7df5f453 110-123,131-152
+packages/tokens/src/components/sidebar/sidebar.styles.ts
+  s_22a23ac556190c::t_62f048d74f60c8 6-16,18-20,22-23,26-39,57,63,68,72
+  s_22a23ac556190c::t_e7548520b4f79f 17,21,24-25,41-42,54-56,58-62,64-67,69-71,73
+apps/docs/test/moving-glass-preferences.mjs
+  s_22a23ac556190c::t_40b1532ceb9665 85-87,92,147-150,156-159
+  s_22a23ac556190c::t_ffa2ba7df5f453 88,90-91,102-103,113-114,167,171-174
+  s_22a23ac556190c::t_2909d11e7ea227 170
+  s_22a23ac556190c::t_5fbca588aed10e 2,32,36,122
+apps/docs/test/menu-continuous-expansion.mjs
+  s_22a23ac556190c::t_5fbca588aed10e 2,20,23
+apps/docs/test/responsive-layout.mjs
+  s_22a23ac556190c::t_91b23f0f30b9d0 5-90
+  s_22a23ac556190c::t_867ca5a538b260 1-4,91-94
+packages/tokens/src/materials/knob.styles.ts
+  s_22a23ac556190c::t_bdf84bcd545816 9-10
+  s_22a23ac556190c::t_d06e318c699619 6-8,11,65,104-105
+packages/tokens/src/components/combo-box/combo-box.styles.ts
+  s_22a23ac556190c::t_a2c27f5cad7d60 20,24-38,44,50,53,61
+  s_22a23ac556190c::t_1229e85c5d3616 11-15,17-19,21-23,39-43,45-49,51-52,54-60,62-65
+.changeset/combobox-progress-motion.md
+  s_22a23ac556190c::t_76e5bd784fc15a 1-6
+.changeset/responsive-sidebar-placement.md
+  s_22a23ac556190c::t_5a7d7110069aa9 1-6
+.changeset/scroll-under-bars.md
+  s_22a23ac556190c::t_2da75eca6c7931 1-10
+apps/docs/package.json
+  s_22a23ac556190c::t_cc1f17e3b07c72 77-78
+apps/docs/src/stories/sidebar.tsx
+  s_22a23ac556190c::t_6a4260ae2b86ae 7,13-14,49-72,76,79-83
+apps/docs/test/glass-refraction-scope.mjs
+  s_22a23ac556190c::t_380906a5cfab57 109-110,142
+apps/docs/test/popup-visual.mjs
+  s_22a23ac556190c::t_63c9d052ca2f00 111-112,114,220-250
+apps/docs/test/responsive-layout-fixture.tsx
+  s_22a23ac556190c::t_54dafecef02887 1-80
+apps/docs/test/scroll-bars-fixture.tsx
+  s_22a23ac556190c::t_00285186c7dbb1 1-71
+apps/docs/test/ui-sdk-native.mjs
+  s_22a23ac556190c::t_44930b495647af 245-252
+packages/glass/src/control-lens.ts
+  s_22a23ac556190c::t_74d477b2c7f639 69-70,1210-1218,1224-1225
+packages/glass/src/index.ts
+  s_22a23ac556190c::t_08b6a047a9de89 18
+packages/glass/src/motion/indicator.ts
+  s_22a23ac556190c::t_b5be6b1fda357d 18-19,44,56-60
+packages/glass/src/refraction.ts
+  s_22a23ac556190c::t_0fb1991bfddaa3 1214
+packages/glass/src/scroll-bar-filter.ts
+  s_22a23ac556190c::t_5fb5b45a07f0a1 1-137
+packages/glass/test/browser/lens-geometry.dom.test.ts
+  s_22a23ac556190c::t_54a1b7859b9ea1 32,44,73-74
+packages/tokens/src/components/glass/glass.styles.ts
+  s_22a23ac556190c::t_56e6fe2727e886 26-27
+packages/tokens/src/components/progress-bar/progress-bar.styles.ts
+  s_22a23ac556190c::t_6b3d436f9e9d24 6-10,63,68-74
+packages/tokens/src/components/sheet/sheet.styles.ts
+  s_22a23ac556190c::t_94b7a2f70da57d 171,193,223-226,235-236
+packages/tokens/src/components/slider/slider.styles.ts
+  s_22a23ac556190c::t_f0e5afe3cc53a4 71-72
+packages/tokens/src/components/switch/switch.styles.ts
+  s_22a23ac556190c::t_79a949918b9190 93,106,108
+packages/ui-solid/src/scroll-body.ts
+  s_22a23ac556190c::t_47dfbd074f9925 1-25
+packages/ui-solid/src/sheet.ts
+  s_22a23ac556190c::t_1d7d0e3cdda09c 1,70
+packages/ui-solid/src/sidebar.ts
+  s_22a23ac556190c::t_61278490a6ddbe 1,13-18
+packages/ui-svelte/src/sheet/sheet-body.svelte
+  s_22a23ac556190c::t_ba647efd85cb0c 2-3,15,18
+packages/ui-svelte/src/sidebar/sidebar-content.svelte
+  s_22a23ac556190c::t_494d334cb29b80 2-3,15,18
+packages/ui-vue/src/scroll-body.ts
+  s_22a23ac556190c::t_90bf267c4f6107 1-36
+packages/ui-vue/src/sheet.ts
+  s_22a23ac556190c::t_3d02fd3e9a6fe0 1,167
+packages/ui-vue/src/sidebar.ts
+  s_22a23ac556190c::t_24bbf082431f32 1,12-17
+packages/ui/src/components/combo-box/combo-box.tsx
+  s_22a23ac556190c::t_ebfdc50f4f0488 20,181-182,186,192,200-201,222
+packages/ui/src/components/sheet/sheet.tsx
+  s_22a23ac556190c::t_7adeb19f622def 2-4,326,328,333-334,338
+packages/ui/src/components/slider/slider.tsx
+  s_22a23ac556190c::t_c6cfc13e56b312 13,176-180
+packages/ui/src/components/switch/switch.tsx
+  s_22a23ac556190c::t_04b9f726ab7379 14,107
+packages/ui/src/utils/interaction/combobox-placement.ts
+  s_22a23ac556190c::t_051f84b6e6dcd4 1-77
+packages/ui/src/utils/interaction/slider.ts
+  s_22a23ac556190c::t_d533606e923ffc 16
+packages/ui/src/utils/interaction/submenu.ts
+  s_ecdd1db99423ad::t_e852e4a9edff75 117-121
+packages/ui/src/utils/interaction/switch.ts
+  s_22a23ac556190c::t_22f05580902ce7 23
+packages/ui/src/utils/materials/control-lens.ts
+  s_22a23ac556190c::t_c184cacc0be959 2,8-23,108-117,120-121,124-125,201
+apps/docs/src/generated/lenso-docs-index.json
+  s_22a23ac556190c::t_385da794263669 3546,7164
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "dfca60656aeb9387b872f4542323d8a07197ae60",
+  "prompts": {},
+  "sessions": {
+    "s_22a23ac556190c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23116-8e2d-7940-abfe-92c5d4418559",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "LioRael <leo@lenso.dev>"
+    },
+    "s_ecdd1db99423ad": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a0a033fd-780b-453e-a97a-4c430b9c0239",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LioRael <leo@lenso.dev>"
+    }
+  }
+}
