@@ -1,0 +1,22 @@
+packages/ui/src/components/glass-container/API.md
+  s_22a23ac556190c::t_6eefb8fc79bdad 42-43
+apps/docs/test/glass-group-alignment.mjs
+  s_22a23ac556190c::t_6eefb8fc79bdad 75-81
+  s_22a23ac556190c::t_969bd135fade5e 74
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "29945115a99388ff22bcd6bb497f8671cbd66b28",
+  "prompts": {},
+  "sessions": {
+    "s_22a23ac556190c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23116-8e2d-7940-abfe-92c5d4418559",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "LioRael <leo@lenso.dev>"
+    }
+  }
+}
