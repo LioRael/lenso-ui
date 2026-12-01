@@ -62,6 +62,8 @@ function container(): SVGDefsElement {
 
 /** How a lens bends what's under it. */
 export interface ControlLensOptions {
+  /** Called when the lens starts or stops replacing its source, including preference changes. */
+  onActiveChange?: (active: boolean) => void;
   /** Use the control's untransformed pill shape while its presentation deforms. */
   pill?: boolean;
   /**
@@ -1313,6 +1315,7 @@ export function createControlLens(
       next = next && !disabledOptics;
       if (next === active) return;
       active = next;
+      options.onActiveChange?.(active);
       if (active) {
         shared.members.push(member);
         prepare();

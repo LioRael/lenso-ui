@@ -172,24 +172,34 @@ export function createKnobRefraction(
     tracks.set(source, shared);
   }
   const surface = shared;
+  let amount = 0;
+  let active = false;
   const lens = createControlLens(
     glass,
     surface.content,
-    { ...profiles[kind], paintsLight: true, pill: true },
+    {
+      ...profiles[kind],
+      paintsLight: true,
+      pill: true,
+      onActiveChange(enabled) {
+        active = enabled;
+        surface.lenses.set(lens, active ? amount : 0);
+        surface.setActive([...surface.lenses.values()].some((value) => value > 0.01));
+        if (active) surface.refresh();
+      },
+    },
     [sourcePaint, ...(sourceFill ? [sourceFill] : [])],
     surface.clip,
   );
   surface.lenses.set(lens, 0);
-  let active = false;
   return {
-    update(amount: number) {
-      const next = amount > 0.01;
-      surface.lenses.set(lens, Math.min(1, Math.max(0, amount)));
-      surface.setActive([...surface.lenses.values()].some((value) => value > 0.01));
-      if (next && !active) surface.refresh();
-      active = next;
-      surface.paint(Math.max(0, ...surface.lenses.values()));
-      lens.setActive(next);
+    update(lift: number) {
+      amount = Math.min(1, Math.max(0, lift));
+      lens.setActive(amount > 0.01);
+      if (active) {
+        surface.lenses.set(lens, amount);
+        surface.paint(Math.max(...surface.lenses.values()));
+      }
       lens.update(amount);
     },
     destroy() {

@@ -76,6 +76,35 @@ for (const engine of [chromium, webkit]) {
     );
     await page.emulateMedia({ contrast: "no-preference" });
     await page.waitForFunction(flat, await outer.elementHandle());
+    const playback = page.getByRole("switch", { name: "Playback" });
+    const track = playback.locator('[data-lenso-slot="switch-control"]');
+    await track.scrollIntoViewIfNeeded();
+    const box = await track.boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    const originalPaint = await track.evaluate((e) => e.style.backgroundImage);
+    await page.mouse.down();
+    await page.waitForFunction(
+      (e) => Number(e.style.getPropertyValue("--lg-switch-lift-x")) > 0.9,
+      await playback.elementHandle(),
+    );
+    assert.equal(
+      await track.evaluate((e) => e.style.backgroundImage),
+      originalPaint,
+      "a held switch keeps its native track paint with refraction off",
+    );
+    // Change the scope without ending the user's active press.
+    await changeScope.evaluate((button) => button.click());
+    await page.waitForFunction(
+      (e) => e.style.backgroundImage === "none",
+      await track.elementHandle(),
+    );
+    await changeScope.evaluate((button) => button.click());
+    await page.waitForFunction(
+      ([e, paint]) => e.style.backgroundImage === paint,
+      [await track.elementHandle(), originalPaint],
+    );
+    await page.mouse.up();
+    assert.equal(await playback.getAttribute("aria-checked"), "true");
     const trigger = page.getByRole("button", { name: "Choose animal" });
     await trigger.click();
     const dialog = page.getByRole("dialog", { name: "Animal settings" });

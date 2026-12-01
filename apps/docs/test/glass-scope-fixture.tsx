@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
-import { Button, Glass, Modal, ThemeScope } from "@lenso/ui";
+import { Button, Glass, Modal, Switch, ThemeScope } from "@lenso/ui";
 import { AnimalPicker } from "../src/demos/en/combo-box/shared";
 
 function Fixture() {
@@ -12,6 +12,11 @@ function Fixture() {
       <ThemeScope glassRefraction="on">
         <Glass data-testid="inner-glass" style={{ width: 100, height: 80, borderRadius: 20 }} />
       </ThemeScope>
+      <Switch aria-label="Playback">
+        <Switch.Control>
+          <Switch.Thumb />
+        </Switch.Control>
+      </Switch>
       <Modal>
         <Modal.Trigger render={<Button />}>Choose animal</Modal.Trigger>
         <Modal.Content>
