@@ -29,6 +29,7 @@ export const GlassMagnifier = defineComponent({
         {
           ...attrs,
           ref: surface,
+          "data-lenso-magnifier": "",
           "data-lenso-slot": String(attrs["data-lenso-slot"] ?? "glass-magnifier"),
           xstyle: [
             glassMagnifierStyles.root,

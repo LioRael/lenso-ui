@@ -21,6 +21,7 @@
 <Glass
   data-lenso-slot="glass-magnifier"
   {...rest}
+  data-lenso-magnifier=""
   {...motion}
   xstyle={[glassMagnifierStyles.root, draggable && glassMagnifierStyles.draggable, xstyle]}
 />

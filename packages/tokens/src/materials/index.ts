@@ -18,3 +18,4 @@ export const materialContours = {
   dark: { gray: 166 / 255, sideGray: 166 / 255, spread: 0.5, sideOffset: 1.25, sideSpread: -0.75 },
   clear: { gray: 204 / 255, sideGray: 208 / 255, spread: 0.5, sideOffset: 1.25, sideSpread: -0.75 },
 } as const;
+export { scrollBarStyles } from "./scroll-bar.styles.js";

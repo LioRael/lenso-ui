@@ -15,6 +15,8 @@ export interface IndicatorOptions {
   stretch: number;
   /** Lift spring stiffness and damping; defaults to a knob's quick lift. */
   lift?: readonly [number, number];
+  /** Uniform resting and held scales before velocity stretch is applied. */
+  scale?: readonly [rest: number, held: number];
   /** Knob CSS property prefix; writes `-lift-x`, `-lift-y` and `-face` when set. */
   property?: string;
   /** Runs after each change of lift, stretch or position, for the caller's geometry and optics. */
@@ -39,6 +41,7 @@ export function bindIndicator(
   {
     stretch: maximum,
     lift: [stiffness, damping] = [2000, 80],
+    scale,
     property,
     onPaint,
   }: IndicatorOptions,
@@ -50,8 +53,11 @@ export function bindIndicator(
   const paintKnob = () => {
     if (!names) return;
     const { lift, stretch } = state;
-    element.style.setProperty(names[0], String((38 / 58 + (20 / 58) * lift) * (1 + stretch)));
-    element.style.setProperty(names[1], String((24 / 38 + (14 / 38) * lift) / (1 + stretch)));
+    const uniform = scale && scale[0] + (scale[1] - scale[0]) * lift;
+    const x = uniform ?? (38 + 20 * lift) / 58;
+    const y = uniform ?? (24 + 14 * lift) / 38;
+    element.style.setProperty(names[0], String(x * (1 + stretch)));
+    element.style.setProperty(names[1], String(y / (1 + stretch)));
     element.style.setProperty(names[2], String(1 - 0.91 * Math.min(1, Math.max(0, lift))));
   };
   const paint = () => {

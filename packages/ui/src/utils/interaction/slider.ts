@@ -13,6 +13,7 @@ function liftThumb(thumb: HTMLElement) {
   const indicator = bindIndicator(thumb, {
     property: "--lg-slider",
     stretch: 0.05,
+    ...(glass && { scale: [0.6, 1] as const }),
     onPaint: ({ lift }) => refraction?.update(lift),
   });
   let length = 0;

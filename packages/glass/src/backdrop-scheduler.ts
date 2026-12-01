@@ -52,6 +52,23 @@ export class BackdropReads {
     return box;
   }
 
+  /** Place a detached paint over its lens, including a leaning menu's four corners. */
+  paintTransform(element: HTMLElement, x: number, y: number, width: number, height: number) {
+    const size = this.size(element);
+    const surface = element.parentElement;
+    if (surface?.style.transform.includes("rotate(") && size.width && size.height) {
+      const { a, b, c, d } = new DOMMatrixReadOnly(this.style(surface).transform);
+      // The measured box encloses the rotated lens. Recover its transformed top-left
+      // and account for any scale between the surface and the paint's coordinate system.
+      const sx = width / (Math.abs(a) * size.width + Math.abs(c) * size.height);
+      const sy = height / (Math.abs(b) * size.width + Math.abs(d) * size.height);
+      const tx = x - sx * (Math.min(0, a * size.width) + Math.min(0, c * size.height));
+      const ty = y - sy * (Math.min(0, b * size.width) + Math.min(0, d * size.height));
+      return `matrix(${a * sx}, ${b * sy}, ${c * sx}, ${d * sy}, ${tx}, ${ty})`;
+    }
+    return `translate(${x}px, ${y}px) scale(${width / (size.width || 1)}, ${height / (size.height || 1)})`;
+  }
+
   size(element: HTMLElement): { width: number; height: number } {
     let size = this.dimensions.get(element);
     if (!size)

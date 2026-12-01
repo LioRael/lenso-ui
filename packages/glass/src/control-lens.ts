@@ -3,7 +3,7 @@
  * Copyright (c) 2026 Kelvin Zhang. SPDX-License-Identifier: MIT.
  * Modified: bounded control-map cache, independent axis scaling and shared range masks.
  */
-import { glassIsOpaque, observeGlassPreferences } from "./preferences.js";
+import { glassIsOpaque, glassRefracts, observeGlassPreferences } from "./preferences.js";
 const SVG = "http://www.w3.org/2000/svg";
 let defs: SVGDefsElement | undefined;
 function svg(name: string, attributes: Record<string, string | number>): SVGElement {
@@ -62,8 +62,12 @@ function container(): SVGDefsElement {
 
 /** How a lens bends what's under it. */
 export interface ControlLensOptions {
+  /** Called when the lens starts or stops replacing its source, including preference changes. */
+  onActiveChange?: (active: boolean) => void;
   /** Use the control's untransformed pill shape while its presentation deforms. */
   pill?: boolean;
+  /** CSS pixels of the original source to retain underneath the antialiased lens edge. */
+  sourceOverlap?: number;
   /**
    * How far in the rim reaches for what it shows, as a share of the lens's
    * shorter side.
@@ -95,6 +99,8 @@ export interface ControlLensOptions {
    * the frost doesn't blur it.
    */
   paintsLight?: boolean;
+  /** Fade the optical highlight with the lift amount. */
+  lightLifts?: boolean;
   /**
    * Whether the content is ink, such as labels, over whatever is under it.
    * Ink's colour is mostly its alpha, which red, green and blue share, so
@@ -514,6 +520,7 @@ interface Part {
   rays: [SVGElement, SVGElement][];
   /** The blur over what the rim bends, if any, sized in place(). */
   soften?: SVGElement;
+  light?: (amount: number) => void;
 }
 
 const matrix = (input: string, values: string, result: string) =>
@@ -775,8 +782,18 @@ function graph(lenses: Bend[], box: boolean, standIn: boolean): Graph {
     // The light on the rim, from its grey: added as white, or on a light page
     // as shade multiplied in.
     let lit = bent;
+    let light: Part["light"];
     if (shine > 0) {
       const white = `0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 1 0 ${-128 / 255}`;
+      const add = svg("feComposite", {
+        in: `glint-${k}`,
+        in2: bent,
+        operator: "arithmetic",
+        k2: shine,
+        k3: 1,
+        result: `lit-${k}`,
+      });
+      light = (amount) => add.setAttribute("k2", String(shine * amount));
       filter.append(
         svg("feColorMatrix", {
           in: merged("raw"),
@@ -784,25 +801,18 @@ function graph(lenses: Bend[], box: boolean, standIn: boolean): Graph {
           values: white,
           result: `glint-${k}`,
         }),
-        svg("feComposite", {
-          in: `glint-${k}`,
-          in2: bent,
-          operator: "arithmetic",
-          k2: shine,
-          k3: 1,
-          result: `lit-${k}`,
-        }),
+        add,
       );
       lit = `lit-${k}`;
     } else if (shine < 0) {
-      const row = `0 0 ${shine} 0 ${1 - (128 * shine) / 255}`;
+      const shade = matrix(merged("raw"), "", `shade-${k}`);
+      light = (amount) => {
+        const value = shine * amount;
+        const row = `0 0 ${value} 0 ${1 - (128 * value) / 255}`;
+        shade.setAttribute("values", `${row}  ${row}  ${row}  0 0 0 0 1`);
+      };
       filter.append(
-        svg("feColorMatrix", {
-          in: merged("raw"),
-          type: "matrix",
-          values: `${row}  ${row}  ${row}  0 0 0 0 1`,
-          result: `shade-${k}`,
-        }),
+        shade,
         svg("feComposite", {
           in: `shade-${k}`,
           in2: bent,
@@ -817,7 +827,7 @@ function graph(lenses: Bend[], box: boolean, standIn: boolean): Graph {
     filter.append(
       svg("feComposite", { in: lit, in2: merged("raw"), operator: "in", result: merged("inside") }),
     );
-    return { boxed, rays, soften };
+    return { boxed, rays, soften, light };
   });
   if (!single) {
     for (const name of ["raw", "inside", ...(standIn ? ["shape"] : [])]) {
@@ -853,6 +863,7 @@ interface Placed {
   reach: number;
   dispersion: number;
   blur: number;
+  light: number;
 }
 
 // Places each lens's maps and passes over content `across` by `down` px.
@@ -865,6 +876,7 @@ function place(graph: Graph, placed: Placed[], across: number, down: number, box
   }
   placed.forEach((lens, k) => {
     const part = graph.parts[k]!;
+    part.light?.(lens.light);
     const spectrum = [1 + 0.2 * lens.dispersion, 1 + 0.1 * lens.dispersion, 1];
     part.rays.forEach(([pullAcross, pullDown], i) => {
       pullAcross.setAttribute(
@@ -1102,6 +1114,7 @@ function render(surface: Surface): void {
         reach,
         dispersion,
         blur,
+        light: member.options.lightLifts ? member.amount : 1,
       };
       shown.push(member);
     }
@@ -1158,7 +1171,7 @@ function render(surface: Surface): void {
   const next = [
     across,
     down,
-    ...placed.flatMap(({ x, y, width, height, reach, dispersion, blur }) => [
+    ...placed.flatMap(({ x, y, width, height, reach, dispersion, blur, light }) => [
       x,
       y,
       width,
@@ -1166,6 +1179,7 @@ function render(surface: Surface): void {
       reach,
       dispersion,
       blur,
+      light,
     ]),
   ]
     .map((value) => value.toFixed(2))
@@ -1193,22 +1207,22 @@ function render(surface: Surface): void {
     const unitY = from!.height / down || 1;
     const members = shown.filter((member) => member.replaces?.includes(element));
     // Subtract the union, so overlapping range thumbs never reveal the original track twice.
+    const cutouts = members.map(({ placed, options }) => {
+      const { x, y, width, height } = placed!;
+      // Abutting inverse masks reveal the background through their partially covered pixels.
+      const inset = Math.max(0, Math.min(options.sourceOverlap ?? 0, width / 2, height / 2));
+      return {
+        position: `${x + (from!.left - behind.left) / unitX + inset}px ${y + (from!.top - behind.top) / unitY + inset}px`,
+        size: `${width - 2 * inset}px ${height - 2 * inset}px`,
+      };
+    });
     mask(element, {
       image: [
         "linear-gradient(#000, #000)",
         ...members.map((member) => `url("${member.fit!.maps.shape}")`),
       ].join(", "),
-      position: [
-        "0 0",
-        ...members.map(
-          ({ placed }) =>
-            `${placed!.x + (from!.left - behind.left) / unitX}px ${placed!.y + (from!.top - behind.top) / unitY}px`,
-        ),
-      ].join(", "),
-      size: [
-        "100% 100%",
-        ...members.map(({ placed }) => `${placed!.width}px ${placed!.height}px`),
-      ].join(", "),
+      position: ["0 0", ...cutouts.map((cutout) => cutout.position)].join(", "),
+      size: ["100% 100%", ...cutouts.map((cutout) => cutout.size)].join(", "),
     });
   }
 }
@@ -1299,10 +1313,10 @@ export function createControlLens(
   let active = false;
   let requested = false;
   let destroyed = false;
-  let opaque = false;
+  let disabledOptics = false;
 
   const prepare = () => {
-    if (opaque) return;
+    if (disabledOptics) return;
     member.fit = fit(glass, options, !!replaces || (options.blur ?? 0) > 0) ?? undefined;
   };
 
@@ -1310,9 +1324,10 @@ export function createControlLens(
     setActive(next) {
       if (destroyed) return;
       requested = next;
-      next = next && !opaque;
+      next = next && !disabledOptics;
       if (next === active) return;
       active = next;
+      options.onActiveChange?.(active);
       if (active) {
         shared.members.push(member);
         prepare();
@@ -1346,10 +1361,17 @@ export function createControlLens(
     },
   };
   const stopPreferences = observeGlassPreferences(glass, () => {
-    opaque = glassIsOpaque(glass);
+    disabledOptics = glassIsOpaque(glass) || !glassRefracts(getComputedStyle(glass));
     const previous = requested;
     lens.setActive(glass.isConnected && requested);
     requested = previous;
+    if (disabledOptics) {
+      delete member.fit;
+      if (!shared.members.length && shared.graph) {
+        shared.graph.filter.remove();
+        delete shared.graph;
+      }
+    }
   });
   prepare();
   return lens;

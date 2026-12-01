@@ -28,6 +28,6 @@
   );
 </script>
 
-<div data-lenso-slot="glass" {...rest} {...presentation} {...glass}>
+<div data-lenso-slot="glass" {...rest} {...presentation} data-lenso-glass-surface="" {...glass}>
   {@render children?.()}
 </div>

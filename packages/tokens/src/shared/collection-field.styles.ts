@@ -80,7 +80,7 @@ export const collectionFieldStyles = stylex.create({
     minWidth: "var(--anchor-width)",
     maxWidth: "var(--available-width)",
     maxHeight: "var(--available-height)",
-    transformOrigin: "var(--transform-origin)",
+    transformOrigin: "var(--collection-origin, var(--transform-origin))",
     overflow: "visible",
     overscrollBehavior: "contain",
     scrollPaddingBlock: ".25rem",
@@ -93,17 +93,21 @@ export const collectionFieldStyles = stylex.create({
     opacity: { default: 1, ":is([data-starting-style])": 0, ":is([data-ending-style])": 0 },
     transform: {
       default: "scale(1)",
-      ":is([data-starting-style])": "scale(.95)",
-      ":is([data-starting-style][data-side='top'])": "translateY(.25rem) scale(.95)",
-      ":is([data-starting-style][data-side='bottom'])": "translateY(-.25rem) scale(.95)",
-      ":is([data-starting-style][data-side='left'])": "translateX(.25rem) scale(.95)",
-      ":is([data-starting-style][data-side='right'])": "translateX(-.25rem) scale(.95)",
-      ":is([data-ending-style])": "scale(.95)",
+      ":is([data-starting-style])": "var(--collection-open-transform, scale(.95))",
+      ":is([data-starting-style][data-side='top'])":
+        "var(--collection-open-transform, translateY(.25rem) scale(.95))",
+      ":is([data-starting-style][data-side='bottom'])":
+        "var(--collection-open-transform, translateY(-.25rem) scale(.95))",
+      ":is([data-starting-style][data-side='left'])":
+        "var(--collection-open-transform, translateX(.25rem) scale(.95))",
+      ":is([data-starting-style][data-side='right'])":
+        "var(--collection-open-transform, translateX(-.25rem) scale(.95))",
+      ":is([data-ending-style])": "var(--collection-close-transform, scale(.95))",
     },
     pointerEvents: { default: "auto", ":is([data-ending-style])": "none" },
     transition: {
-      default: `opacity 150ms ${tokens.motionEaseSmooth}, transform 150ms ${tokens.motionEaseSmooth}`,
-      ":is([data-ending-style])": `opacity 100ms ${tokens.motionEaseSmooth}, transform 100ms ${tokens.motionEaseSmooth}`,
+      default: `var(--collection-open-transition, opacity 150ms ${tokens.motionEaseSmooth}, transform 150ms ${tokens.motionEaseSmooth})`,
+      ":is([data-ending-style])": `var(--collection-close-transition, opacity 100ms ${tokens.motionEaseSmooth}, transform 100ms ${tokens.motionEaseSmooth})`,
       "@media (prefers-reduced-motion: reduce)": "none",
     },
   },

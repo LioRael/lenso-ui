@@ -18,35 +18,24 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) {
       });
       const errors = [];
       page.on("pageerror", (e) => errors.push(e.message));
-      await page.goto(`${base}/cn/docs/react/components/menu`);
+      await page.goto(`${base}/cn/docs/react/components/menu`, { waitUntil: "networkidle" });
       const trigger = page.getByRole("button", { name: "浏览文档", exact: true });
       await trigger.waitFor();
-      await trigger.evaluate(
-        (el) =>
-          new Promise((resolve) => {
-            const ready = () =>
-              Object.keys(el).some((k) => k.startsWith("__reactProps"))
-                ? resolve()
-                : requestAnimationFrame(ready);
-            ready();
-          }),
-      );
       for (const close of ["button", "escape-during-entry", "outside"]) {
         await trigger.click();
-        const panel = page.locator('[data-lenso-slot="modal-popup"]');
+        const panel = page.getByRole("dialog", { name: "浏览文档", exact: true });
         await panel.waitFor();
         await page.waitForTimeout(close === "escape-during-entry" ? 40 : 350);
-        await page.evaluate(() => {
+        await panel.evaluate((e) => {
           window.__drawerFrames = [];
           const start = performance.now();
           const sample = () => {
-            const e = document.querySelector('[data-lenso-slot="modal-popup"]');
-            const s = e && getComputedStyle(e);
+            const s = e.isConnected ? getComputedStyle(e) : null;
             const backdrop = document.querySelector('[data-lenso-slot="modal-backdrop"]');
             const b = backdrop && getComputedStyle(backdrop);
             window.__drawerFrames.push({
               t: performance.now() - start,
-              painted: !!e && !e.hidden && s.display !== "none" && s.visibility !== "hidden",
+              painted: !!s && !e.hidden && s.display !== "none" && s.visibility !== "hidden",
               opacity: Number(s?.opacity ?? 0),
               backdropPainted:
                 !!backdrop && !backdrop.hidden && b.display !== "none" && b.visibility !== "hidden",

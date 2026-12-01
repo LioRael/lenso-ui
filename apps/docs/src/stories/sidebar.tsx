@@ -4,13 +4,14 @@ import { Sidebar } from "@lenso/ui";
 import { ChevronDown } from "@gravity-ui/icons";
 import { sidebarStyles } from "@lenso/tokens/sidebar";
 import * as stylex from "@stylexjs/stylex";
+const styles = stylex.create({ scrollable: { height: 320 } });
 export interface SidebarStoryProps {
   disabled: boolean;
 }
 export function SidebarStory({ disabled }: SidebarStoryProps) {
   const [selected, setSelected] = useState("library");
-  return (
-    <Sidebar aria-label="Library navigation">
+  const navigation = (
+    <Sidebar aria-label="Library navigation" xstyle={styles.scrollable}>
       <Sidebar.Header>
         <strong>Library</strong>
       </Sidebar.Header>
@@ -45,21 +46,39 @@ export function SidebarStory({ disabled }: SidebarStoryProps) {
             />
           </Sidebar.DisclosureTrigger>
           <Sidebar.DisclosurePanel>
-            <Sidebar.Item
-              href="#archive"
-              indent={1}
-              selected={selected === "archive"}
-              onClick={(event) => {
-                event.preventDefault();
-                setSelected("archive");
-              }}
-            >
-              Archive
-            </Sidebar.Item>
+            {[
+              "Archive",
+              "Articles",
+              "Books",
+              "Clippings",
+              "Ideas",
+              "Projects",
+              "Research",
+              "Travel",
+            ].map((folder) => (
+              <Sidebar.Item
+                key={folder}
+                href={`#${folder.toLowerCase()}`}
+                indent={1}
+                selected={selected === folder.toLowerCase()}
+                disabled={disabled}
+                onClick={(event) => {
+                  event.preventDefault();
+                  setSelected(folder.toLowerCase());
+                }}
+              >
+                {folder}
+              </Sidebar.Item>
+            ))}
           </Sidebar.DisclosurePanel>
         </Sidebar.Disclosure>
       </Sidebar.Content>
-      <Sidebar.Footer aria-live="polite">Viewing {selected}</Sidebar.Footer>
+      <Sidebar.Footer>Personal library</Sidebar.Footer>
     </Sidebar>
+  );
+  return (
+    <Sidebar.Layout label="Library navigation" breakpoint={480} navigation={navigation}>
+      <p aria-live="polite">Viewing {selected}</p>
+    </Sidebar.Layout>
   );
 }

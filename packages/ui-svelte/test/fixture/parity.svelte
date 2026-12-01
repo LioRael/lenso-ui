@@ -7,6 +7,7 @@
     DateField,
     DatePicker,
     createToaster,
+    Sheet,
     Table,
     Tag,
     TagGroup,
@@ -42,6 +43,15 @@
 {#snippet nestedRows()}
   <Table.Row itemKey="child"><Table.Cell columnKey="name">Child row</Table.Cell></Table.Row>
 {/snippet}
+
+<Sheet snapPoints={[0.5, 1]} defaultSnapPoint={0.5}>
+  <Sheet.Trigger>Open route sheet</Sheet.Trigger>
+  <Sheet.Content>
+    <Sheet.Handle aria-label="调整路线面板" />
+    <Sheet.Title>Route options</Sheet.Title>
+    <Sheet.Close>Finish route</Sheet.Close>
+  </Sheet.Content>
+</Sheet>
 
 <ContextMenu compact>
   <ContextMenu.Trigger>File options</ContextMenu.Trigger>

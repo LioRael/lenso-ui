@@ -20,6 +20,7 @@ export function GlassMagnifier(props: GlassMagnifierProps) {
   return (
     <Glass
       {...omit(props, "ref", "xstyle", "draggable", "animated")}
+      data-lenso-magnifier=""
       data-lenso-slot={String(props["data-lenso-slot"] ?? "glass-magnifier")}
       ref={[setElement, props.ref]}
       xstyle={[

@@ -86,7 +86,7 @@ const names = ["Ada", "Bea", "Cy", "Dee"];
       <Sheet.Backdrop />
       <Sheet.Content>
         <Sheet.Title>Detent review</Sheet.Title>
-        <Sheet.Handle />
+        <Sheet.Handle aria-label="调整路线面板" />
         <Sheet>
           <Sheet.Trigger>Open child sheet</Sheet.Trigger>
           <Sheet.Content>

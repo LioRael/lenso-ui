@@ -68,6 +68,8 @@ export const sliderStyles = stylex.create({
     backgroundColor: "var(--lenso-tint)",
   },
   thumb: {
+    "--lg-slider-lift-x": ".6",
+    "--lg-slider-lift-y": ".6",
     width: 44,
     height: 44,
     backgroundColor: "transparent",
@@ -103,8 +105,6 @@ export const sliderStyles = stylex.create({
   knobMaterial: {
     backdropFilter: "none",
     "--control-knob-face": "var(--lg-slider-face, 1)",
-    boxShadow:
-      "0 6px 13px rgb(0 0 0 / calc(var(--lg-slider-face, 1) * .12)), 0 .5px 4px rgb(0 0 0 / calc(var(--lg-slider-face, 1) * .12)), 0 0 6px rgb(0 0 0 / calc((1 - var(--lg-slider-face, 1)) / .91 * .4))",
   },
   face: {
     position: "absolute",

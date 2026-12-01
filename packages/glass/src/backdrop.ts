@@ -10,12 +10,18 @@ import {
   type TextField,
   type TextSnapshot,
 } from "./backdrop-scheduler.js";
+import { surfaceBezel } from "./optical-fields.js";
+import { mirrorBackdropCanvas } from "./backdrop-canvas.js";
+import { mirrorBackdropVideo } from "./backdrop-video.js";
 import type { SharedBackdropRegistration } from "./gpu-backdrop.js";
 import { watchNativeBackdropCandidate } from "./native-backdrop-candidate.js";
 
 const MARK = "data-lenso-backdrop";
 
-const copyVisibility = new Map<HTMLElement, (active: boolean) => void>();
+const copyVisibility = new Map<
+  HTMLElement,
+  { listeners: Set<(active: boolean) => void>; visible?: boolean }
+>();
 let visibilityObserver: IntersectionObserver | undefined;
 export function watchCopy(element: HTMLElement, update: (active: boolean) => void): () => void {
   if (typeof IntersectionObserver === "undefined") {
@@ -24,14 +30,25 @@ export function watchCopy(element: HTMLElement, update: (active: boolean) => voi
   }
   visibilityObserver ??= new IntersectionObserver(
     (entries) => {
-      for (const entry of entries)
-        copyVisibility.get(entry.target as HTMLElement)?.(entry.isIntersecting);
+      for (const entry of entries) {
+        const state = copyVisibility.get(entry.target as HTMLElement);
+        if (!state) continue;
+        state.visible = entry.isIntersecting;
+        for (const listener of state.listeners) listener(entry.isIntersecting);
+      }
     },
     { rootMargin: "128px" },
   );
-  copyVisibility.set(element, update);
-  visibilityObserver.observe(element);
+  let state = copyVisibility.get(element);
+  if (!state) {
+    copyVisibility.set(element, (state = { listeners: new Set() }));
+    visibilityObserver.observe(element);
+  }
+  state.listeners.add(update);
+  if (state.visible !== undefined) update(state.visible);
   return () => {
+    state.listeners.delete(update);
+    if (state.listeners.size) return;
     visibilityObserver?.unobserve(element);
     copyVisibility.delete(element);
     if (!copyVisibility.size) {
@@ -67,10 +84,19 @@ export function findBackdrop(
   element: HTMLElement,
   from = element.parentElement,
 ): HTMLElement | null {
+  const ordinary = element.hasAttribute("data-lenso-live-glass");
+  if (ordinary && markedSources?.length === 0) return null;
   const box = element.getBoundingClientRect();
   const behind = (candidate: HTMLElement) => {
     if (candidate.contains(element) || element.contains(candidate)) return false;
     const other = visibleBox(candidate);
+    if (ordinary)
+      return (
+        other.left <= box.left + 1 &&
+        other.right >= box.right - 1 &&
+        other.top <= box.top + 1 &&
+        other.bottom >= box.bottom - 1
+      );
     return (
       other.left < box.right &&
       other.right > box.left &&
@@ -78,15 +104,98 @@ export function findBackdrop(
       other.bottom > box.top
     );
   };
-  for (let node = from; node && node !== document.body; node = node.parentElement) {
+  for (let node = from; node && (ordinary || node !== document.body); node = node.parentElement) {
     // Live page surfaces cannot be reconstructed by copying their translucent paint.
     if (node.getAttribute(MARK) === "live") return null;
-    const found = [...node.querySelectorAll<HTMLElement>(`[${MARK}]`)].find(
-      (candidate) => candidate.getAttribute(MARK) !== "live" && behind(candidate),
-    );
-    if (found) return found;
+    const scope = node;
+    const candidates =
+      ordinary && markedSources ? markedSources : scope.querySelectorAll<HTMLElement>(`[${MARK}]`);
+    for (const candidate of candidates) {
+      if (scope.contains(candidate) && candidate.getAttribute(MARK) !== "live" && behind(candidate))
+        return candidate;
+    }
+    if (scope === document.body) break;
   }
   return null;
+}
+
+// Marker changes can arrive after hydration. All nearby ordinary glasses share one observer.
+const markedListeners = new Set<() => void>();
+let marks: MutationObserver | undefined;
+let markedSources: HTMLElement[] | undefined;
+let markFrame = 0;
+let marksChanged = false;
+
+function queueBackdropDiscovery() {
+  if (markFrame || (!marksChanged && !markedSources?.length)) return;
+  markFrame = requestAnimationFrame(() => {
+    markFrame = 0;
+    if (marksChanged) {
+      markedSources = [...document.querySelectorAll<HTMLElement>(`[${MARK}]`)];
+      marksChanged = false;
+    }
+    for (const listener of markedListeners) listener();
+  });
+}
+
+export function watchBackdropMarks(update: () => void): () => void {
+  markedListeners.add(update);
+  if (!marks) {
+    markedSources = [...document.querySelectorAll<HTMLElement>(`[${MARK}]`)];
+    const marked = (node: Node) =>
+      node instanceof Element && (node.hasAttribute(MARK) || !!node.querySelector(`[${MARK}]`));
+    marks = new MutationObserver((records) => {
+      if (
+        records.some(
+          (r) => r.type === "attributes" || [...r.addedNodes, ...r.removedNodes].some(marked),
+        )
+      ) {
+        marksChanged = true;
+        queueBackdropDiscovery();
+      }
+    });
+    marks.observe(document.documentElement, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: [MARK],
+    });
+    document.addEventListener("scroll", queueBackdropDiscovery, { capture: true, passive: true });
+    window.addEventListener("resize", queueBackdropDiscovery);
+  }
+  update();
+  return () => {
+    markedListeners.delete(update);
+    if (markedListeners.size) return;
+    marks?.disconnect();
+    marks = undefined;
+    markedSources = undefined;
+    marksChanged = false;
+    document.removeEventListener("scroll", queueBackdropDiscovery, true);
+    window.removeEventListener("resize", queueBackdropDiscovery);
+    cancelAnimationFrame(markFrame);
+    markFrame = 0;
+  };
+}
+
+// A marked scene may contain whole applications. Only replay bounded, inert paint.
+function canReplayRim(source: HTMLElement) {
+  const nodes = source.ownerDocument.createTreeWalker(source, NodeFilter.SHOW_ELEMENT);
+  let count = 0;
+  do {
+    const element = nodes.currentNode as Element;
+    if (
+      ++count > 256 ||
+      element.localName.includes("-") ||
+      element.shadowRoot ||
+      element.matches(
+        "script, style, link, iframe, object, embed, audio, canvas, input, select, textarea, [is], [contenteditable]",
+      ) ||
+      [...element.attributes].some((attribute) => attribute.name.startsWith("on"))
+    )
+      return false;
+  } while (nodes.nextNode());
+  return true;
 }
 
 // A copy never animates on its own (it follows the original instead), and its
@@ -116,6 +225,7 @@ interface Copy {
   texts: Map<Text, Text>;
   sizes: Map<Element, { width: number; height: number }>;
   fields: [TextField, TextField][];
+  media: [HTMLVideoElement | HTMLCanvasElement, HTMLCanvasElement][];
 }
 
 const scrolledFields = new WeakSet<TextField>();
@@ -269,22 +379,43 @@ function textWrites(
 // element carries its computed style inline, minus anything that would animate
 // it or tie it to the original.
 const templates = new WeakMap<BackdropReads, Map<HTMLElement, Copy | null>>();
+// Skip media subtrees while cloning so autoplay and audio stay with the original.
+function cloneBackdrop(node: Node): Node {
+  if (node instanceof HTMLVideoElement) return node.ownerDocument.createElement("canvas");
+  if (!(node instanceof Element) || !node.querySelector("video")) return node.cloneNode(true);
+  const copy = node.cloneNode(false);
+  for (const child of node.childNodes) copy.appendChild(cloneBackdrop(child));
+  return copy;
+}
+
 function copyOf(source: HTMLElement, reads: BackdropReads): Copy {
   const template = templates.get(reads)?.get(source);
-  const root = (template?.root ?? source).cloneNode(true) as HTMLElement;
-  const originals = template
-    ? [...template.pairs.keys()]
-    : [source, ...source.querySelectorAll("*")];
+  const root = (template ? template.root.cloneNode(true) : cloneBackdrop(source)) as HTMLElement;
+  let originals = template ? [...template.pairs.keys()] : [source, ...source.querySelectorAll("*")];
   const copies = [root, ...root.querySelectorAll<HTMLElement>("*")];
+  // Video fallback children (source, track, etc.) have no corresponding canvas nodes.
+  if (!template && originals.length !== copies.length) {
+    originals = originals.filter(
+      (node) => node === source || !node.parentElement?.closest("video"),
+    );
+  }
   const pairs = new Map<Element, HTMLElement>();
   const fields: Copy["fields"] = [];
+  const media: Copy["media"] = [];
   originals.forEach((original, index) => {
     const copy = copies[index];
     if (!copy) return;
     pairs.set(original, copy);
     if (isBackdropTextField(original) && isBackdropTextField(copy)) fields.push([original, copy]);
+    if (
+      (original instanceof HTMLVideoElement || original instanceof HTMLCanvasElement) &&
+      copy instanceof HTMLCanvasElement
+    )
+      media.push([original, copy]);
     if (template) return;
     copy.removeAttribute("id");
+    copy.removeAttribute("data-testid");
+    copy.removeAttribute(MARK);
     // Detached, a lazy image would never load.
     if (copy instanceof HTMLImageElement) copy.loading = "eager";
     copy.style.transition = copy.style.animation = "none";
@@ -303,7 +434,7 @@ function copyOf(source: HTMLElement, reads: BackdropReads): Copy {
     }
   }
   const sizes = new Map([...pairs.keys()].map((original) => [original, reads.box(original)]));
-  const result = { root, pairs, texts, sizes, fields };
+  const result = { root, pairs, texts, sizes, fields, media };
   // Only share the detached, fully styled recipe for this read batch. A custom
   // element can change its own light DOM during construction or attribute updates.
   if (
@@ -330,6 +461,17 @@ function copyOf(source: HTMLElement, reads: BackdropReads): Copy {
 // filtered instead, in a layer laid just behind the glass and matched to its
 // box. The glass then paints its tint, rim and shadows over it, as it would
 // over the live backdrop.
+// Feather the displaced rim into live page paint. A hard inner clip leaves a visible seam
+// over text because the browser and the replayed material compose their frost differently.
+function rimMask(width: number, height: number, radius: number, edge: number) {
+  const inset = Math.min(edge * 0.55, width / 2, height / 2);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}">
+    <filter id="f" filterUnits="userSpaceOnUse" x="0" y="0" width="${width}" height="${height}"><feGaussianBlur stdDeviation="${edge * 0.16}"/></filter>
+    <mask id="m"><rect width="100%" height="100%" fill="white"/><rect x="${inset}" y="${inset}" width="${width - 2 * inset}" height="${height - 2 * inset}" rx="${Math.max(0, radius - inset)}" filter="url(#f)"/></mask>
+    <rect width="100%" height="100%" mask="url(#m)"/></svg>`;
+  return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+}
+
 export interface BackdropOverlay {
   node: SVGSVGElement;
   source: SVGSVGElement;
@@ -345,8 +487,21 @@ export function copyBackdrop(
   nativeFallback = false,
   inputOverlay?: () => BackdropOverlay,
 ): () => void {
+  const rimOnly =
+    element.hasAttribute("data-lenso-live-glass") &&
+    !source.matches("img, canvas, video") &&
+    !source.querySelector("video");
   const attach = () =>
-    createBackdropCopy(element, source, clipMask, onReady, fadeIn, nativeFallback, inputOverlay);
+    createBackdropCopy(
+      element,
+      source,
+      clipMask,
+      onReady,
+      fadeIn,
+      nativeFallback,
+      inputOverlay,
+      rimOnly,
+    );
   return nativeFallback ? watchNativeBackdropCandidate(element, attach) : attach();
 }
 
@@ -358,6 +513,7 @@ function createBackdropCopy(
   fadeIn: number,
   nativeFallback: boolean,
   inputOverlay: (() => BackdropOverlay) | undefined,
+  rimOnly: boolean,
 ): () => void {
   const layer = document.createElement("div");
   const frame = document.createElement("div");
@@ -369,7 +525,10 @@ function createBackdropCopy(
   const optics = viewport ? document.createElement("div") : layer;
   const overlay = viewport ? inputOverlay?.() : undefined;
   layer.className =
-    stylex.props(viewport ? glassStyles.copyOutput : glassStyles.copyLayer).className ?? "";
+    stylex.props(
+      viewport ? glassStyles.copyOutput : glassStyles.copyLayer,
+      rimOnly && glassStyles.copyRim,
+    ).className ?? "";
   if (viewport) {
     // Composite the finished pixels, outside the SVG filter. Promoting an input
     // or the filtered element itself drops prominent faces in system Safari.
@@ -380,10 +539,12 @@ function createBackdropCopy(
     optics.append(viewport);
     layer.append(optics);
   } else layer.append(frame);
-  element.before(layer);
+  if (rimOnly) element.prepend(layer);
+  else element.before(layer);
   if (nativeFallback) optics.style.display = "none";
 
   let styled = "";
+  let maskGeometry = "";
   let notified = false;
   let fusionHidden = false;
   let fade: ReturnType<typeof setTimeout> | undefined;
@@ -396,12 +557,41 @@ function createBackdropCopy(
   let stale = false;
   let stopped = false;
   let decoding = false;
+  let replayable: boolean | undefined = rimOnly ? undefined : true;
   let pendingTexts: Set<Text> | undefined;
   let version = 0;
   let shared: SharedBackdropRegistration | undefined;
   let nativeStylesStale = false;
   let sourceVisible = true;
   let wasHidden = false;
+
+  let playingCopy: Copy | undefined;
+  let mediaStops: (() => void)[] = [];
+  const showMedia = (next?: Copy) => {
+    if (!next?.media.length) next = undefined;
+    if (playingCopy === next) return;
+    for (const stop of mediaStops) stop();
+    playingCopy = next;
+    mediaStops =
+      next?.media.map(([input, canvas]) => {
+        let release: (() => void) | undefined;
+        const unwatch = watchCopy(canvas, (visible) => {
+          if (visible)
+            release ??=
+              input instanceof HTMLCanvasElement
+                ? mirrorBackdropCanvas(input, canvas)
+                : mirrorBackdropVideo(input, canvas);
+          else {
+            release?.();
+            release = undefined;
+          }
+        });
+        return () => {
+          unwatch();
+          release?.();
+        };
+      }) ?? [];
+  };
 
   const subscription = observeBackdrop({
     element,
@@ -417,7 +607,9 @@ function createBackdropCopy(
     },
     read(change, reads, geometry) {
       if (stopped) return () => {};
-      if (!nativeFallback && (geometry || change.styles || !sourceVisible)) {
+      if (rimOnly && (replayable === undefined || change.content))
+        replayable = canReplayRim(source);
+      if (!nativeFallback && (geometry || change.styles || !sourceVisible || rimOnly)) {
         const box = reads.box(element);
         const visible = visibleBox(source, reads);
         const covered =
@@ -425,12 +617,13 @@ function createBackdropCopy(
           visible.top <= box.top + 1 &&
           visible.right >= box.right - 1 &&
           visible.bottom >= box.bottom - 1;
-        if (!covered) {
+        if (!covered || !replayable) {
           stale ||= change.content || change.styles || !!change.texts?.size;
           nativeStylesStale ||= change.animated.size > 0;
           return () => {
             if (stopped) return;
             if (sourceVisible) shared?.visible(false);
+            showMedia();
             sourceVisible = false;
             layer.style.display = "none";
             element.removeAttribute("data-copy");
@@ -466,6 +659,7 @@ function createBackdropCopy(
       if (style.getPropertyValue("--lenso-fusion-opacity").trim() === "0")
         return () => {
           clearTimeout(fade);
+          showMedia();
           fusionHidden = true;
           stale ||= change.content || !!change.texts?.size;
           nativeStylesStale ||= change.styles || change.animated.size > 0;
@@ -526,6 +720,15 @@ function createBackdropCopy(
         : 0;
       const transform = `translate(${x}px, ${y}px) scale(${sx / (parentScaleX || 1)}, ${sy / (parentScaleY || 1)})`;
       const inputTransform = `translate(${(from.left - box.left) / sx + margin}px, ${(from.top - box.top) / sy + margin}px) scale(${from.width / sourceSize.width / sx}, ${from.height / sourceSize.height / sy})`;
+      // Match the edge width used by the displacement map, in lens-local CSS pixels.
+      const edge = rimOnly ? surfaceBezel(style, Math.min(width, height)) : 0;
+      const corner = style.borderTopLeftRadius;
+      const radius = Math.min(
+        width / 2,
+        height / 2,
+        (parseFloat(corner) || 0) * (corner.endsWith("%") ? Math.min(width, height) / 100 : 1),
+      );
+      const maskKey = rimOnly ? [width, height, radius, edge].join("|") : "";
       const position = [width, height, margin, transform, inputTransform].join("|");
       const overlayBox = overlay ? reads.box(overlay.source) : undefined;
       const updateShared = shared?.read(change, reads, margin);
@@ -624,6 +827,7 @@ function createBackdropCopy(
         sourceVisible = true;
         if (currentCopy && currentCopy.root.parentElement !== frame)
           frame.replaceChildren(currentCopy.root);
+        showMedia(updateShared?.native === false ? undefined : currentCopy);
         for (const update of updates) update();
         if (overlay && overlayBox) {
           overlay.node.style.left = `${(overlayBox.left - box.left) / sx + margin}px`;
@@ -647,11 +851,16 @@ function createBackdropCopy(
           optics.style.clipPath = `inset(0 round ${presentation[1]})`;
           layer.style.opacity = presentation[2]!;
           layer.style.visibility = presentation[3]!;
-          layer.style.zIndex = presentation[4]!;
-          layer.style.maskImage = presentation[5]!;
+          if (!rimOnly) layer.style.zIndex = presentation[4]!;
+          if (rimOnly) layer.style.borderRadius = presentation[1]!;
+          else layer.style.maskImage = presentation[5]!;
           layer.style.clipPath = presentation[6]!;
         }
         updateShared?.write();
+        if (rimOnly && maskKey !== maskGeometry) {
+          maskGeometry = maskKey;
+          layer.style.maskImage = rimMask(width, height, radius, edge);
+        }
         if (position !== placed) {
           placed = position;
           shift = { x, y };
@@ -667,7 +876,7 @@ function createBackdropCopy(
         }
         if (currentCopy || updateShared?.native === false) {
           if (!nativeFallback && !element.hasAttribute("data-copy"))
-            element.setAttribute("data-copy", "");
+            element.setAttribute("data-copy", rimOnly ? "rim" : "");
           if (!notified) {
             notified = true;
             onReady?.();
@@ -676,7 +885,18 @@ function createBackdropCopy(
       };
     },
   });
-  if (viewport && !overlay) {
+  // A framework may replace a Glass element's textContent while keeping its ref.
+  // Restore the decorative child after the owner has committed its foreground.
+  const foreground = rimOnly
+    ? new MutationObserver(() => {
+        if (!stopped && layer.parentElement !== element) {
+          element.prepend(layer);
+          subscription.invalidate();
+        }
+      })
+    : undefined;
+  foreground?.observe(element, { childList: true });
+  if (viewport && !overlay && !rimOnly) {
     void import("./gpu-backdrop.js")
       .then(({ registerSharedBackdrop }) => {
         if (stopped) return;
@@ -714,7 +934,9 @@ function createBackdropCopy(
     pendingTexts = undefined;
     candidate = undefined;
     copy = ready = undefined;
+    showMedia();
     stopVisibility?.();
+    foreground?.disconnect();
     shared?.stop();
     overlay?.destroy();
     subscription.stop();

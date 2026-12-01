@@ -13,6 +13,8 @@ export interface ThemeScopeProps extends StyleXProps<React.ComponentPropsWithRef
   glassTransparency?: number;
   /** 0 is more clear, 0.5 is the reference recipe, and 1 is more tinted. */
   glassTint?: number;
+  /** Disable background bending locally while retaining frost and edge lighting. */
+  glassRefraction?: "on" | "off";
   contrast?: "standard" | "increased";
   level?: "base" | "elevated";
   "data-contrast"?: "standard" | "increased";
@@ -30,6 +32,7 @@ export function ThemeScope({
   theme,
   glassTransparency,
   glassTint,
+  glassRefraction,
   contrast,
   level,
   xstyle,
@@ -105,6 +108,7 @@ export function ThemeScope({
           style={mergeThemeStyle(
             {
               ...compiled.style,
+              ...(glassRefraction && { "--lenso-glass-refraction-mode": glassRefraction }),
               ...(glassTint === undefined
                 ? {}
                 : {

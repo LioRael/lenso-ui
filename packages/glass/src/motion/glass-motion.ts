@@ -21,8 +21,6 @@ export function glassMotion(element: HTMLElement, draggable: boolean, animated: 
     id: number;
     x: number;
     y: number;
-    left: number;
-    top: number;
     startX: number;
     startY: number;
   } | null = null;
@@ -81,32 +79,76 @@ export function glassMotion(element: HTMLElement, draggable: boolean, animated: 
       (event.target as Element).closest('button,a,input,select,textarea,[contenteditable="true"]')
     )
       return;
-    const bounds = element.getBoundingClientRect();
     gesture = {
       id: event.pointerId,
       startX: position.x,
       startY: position.y,
       x: event.clientX,
       y: event.clientY,
-      left: bounds.left + bounds.width / 2 - position.x,
-      top: bounds.top + bounds.height / 2 - position.y,
     };
     element.setPointerCapture(event.pointerId);
     element.setAttribute("data-glass-dragging", "");
     start();
   };
-  const move = (event: PointerEvent) => {
-    if (event.pointerId !== gesture?.id || !draggable) return;
-    const bounds = parent.getBoundingClientRect();
-    position.x = Math.max(
-      bounds.left - gesture.left,
-      Math.min(bounds.right - gesture.left, gesture.startX + event.clientX - gesture.x),
+  // Use the resting layout size so the press spring cannot move the drag limits.
+  const place = (x: number, y: number) => {
+    const room = parent.getBoundingClientRect();
+    const box = element.getBoundingClientRect();
+    const axis = (
+      next: number,
+      now: number,
+      center: number,
+      start: number,
+      end: number,
+      size: number,
+    ) => {
+      const middle = now + (start + end) / 2 - center;
+      const travel = Math.max(0, (end - start - size) / 2);
+      return Math.max(middle - travel, Math.min(middle + travel, next));
+    };
+    position.x = axis(
+      x,
+      position.x,
+      box.left + box.width / 2,
+      room.left,
+      room.right,
+      element.offsetWidth,
     );
-    position.y = Math.max(
-      bounds.top - gesture.top,
-      Math.min(bounds.bottom - gesture.top, gesture.startY + event.clientY - gesture.y),
+    position.y = axis(
+      y,
+      position.y,
+      box.top + box.height / 2,
+      room.top,
+      room.bottom,
+      element.offsetHeight,
     );
     start();
+  };
+  const move = (event: PointerEvent) => {
+    if (event.pointerId !== gesture?.id || !draggable) return;
+    place(gesture.startX + event.clientX - gesture.x, gesture.startY + event.clientY - gesture.y);
+  };
+  const key = (event: KeyboardEvent) => {
+    if (
+      !draggable ||
+      gesture ||
+      event.target !== element ||
+      event.defaultPrevented ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey
+    )
+      return;
+    const step = event.shiftKey ? 40 : 10;
+    const delta = {
+      ArrowLeft: [-step, 0],
+      ArrowRight: [step, 0],
+      ArrowUp: [0, -step],
+      ArrowDown: [0, step],
+    }[event.key];
+    if (!delta) return;
+    event.preventDefault();
+    place(position.x + delta[0]!, position.y + delta[1]!);
   };
   const end = (event: PointerEvent) => {
     if (event.pointerId !== gesture?.id) return;
@@ -128,6 +170,10 @@ export function glassMotion(element: HTMLElement, draggable: boolean, animated: 
     paint();
   };
   paint();
+  const resize = draggable ? new ResizeObserver(() => place(position.x, position.y)) : undefined;
+  resize?.observe(parent);
+  resize?.observe(element);
+  element.addEventListener("keydown", key);
   element.addEventListener("pointerdown", down);
   element.addEventListener("pointermove", move);
   element.addEventListener("pointerup", end);
@@ -136,6 +182,8 @@ export function glassMotion(element: HTMLElement, draggable: boolean, animated: 
   window.addEventListener("blur", cancel);
   reduced.addEventListener("change", cancel);
   return () => {
+    resize?.disconnect();
+    element.removeEventListener("keydown", key);
     cancel();
     Object.assign(element.style, initial);
     element.removeEventListener("pointerdown", down);

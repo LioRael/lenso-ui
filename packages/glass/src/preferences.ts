@@ -19,6 +19,10 @@ function preferences(element: HTMLElement) {
   };
 }
 
+export function glassRefracts(style: CSSStyleDeclaration): boolean {
+  return style.getPropertyValue("--lenso-glass-refraction-mode").trim() !== "off";
+}
+
 export function glassIsOpaque(element: HTMLElement): boolean {
   return preferences(element).amount === 0;
 }
@@ -73,7 +77,10 @@ export function observeGlassPreferences(element: HTMLElement, update: () => void
   };
 }
 
-export function watchGlassPreferences(element: HTMLElement, attach: () => () => void): () => void {
+export function watchGlassPreferences(
+  element: HTMLElement,
+  attach: (refract: boolean) => () => void,
+): () => void {
   const property = "--lenso-glass-preference-paint";
   const faceProperty = "--lenso-glass-face-opacity";
   const originalClarity = element.style.getPropertyValue("--lenso-glass-clarity");
@@ -136,7 +143,8 @@ export function watchGlassPreferences(element: HTMLElement, attach: () => () => 
     const blur = profile.includes("knob")
       ? regularBlur
       : regularBlur + (Math.min(regularBlur, 1.3) - regularBlur) * clear;
-    const nextOptics = `${blur}:${clear}`;
+    const refract = glassRefracts(getComputedStyle(element));
+    const nextOptics = `${blur}:${clear}:${refract}`;
     if (element.style.getPropertyValue("--lg-blur") !== `${blur}px`)
       element.style.setProperty("--lg-blur", `${blur}px`);
     appliedBlur = `${blur}px`;
@@ -155,7 +163,7 @@ export function watchGlassPreferences(element: HTMLElement, attach: () => () => 
         detach?.();
         detach = undefined;
       }
-      detach ??= attach();
+      detach ??= attach(refract);
     }
   };
   const stopObserving = observeGlassPreferences(element, update);

@@ -111,6 +111,11 @@ For the maintained docs browser check, keep dev running and use
 `bun run --filter @lenso/ui-docs test:browser`. Set `DOCS_URL` to its printed
 URL and `DOCS_HMR=1` to include a temporary, restored example edit.
 
+For bottom-sheet gesture changes, run
+`DOCS_URL=<dev-url> bun run --filter @lenso/ui-docs test:sheet-gestures`. It checks
+slow releases, short flicks, rubber-banding, handle geometry and keyboard focus
+in Chromium and WebKit, plus touch scrolling and dragging from the top edge in Chromium.
+
 For development stylesheet continuity, run
 `DOCS_URL=<dev-url> bun run --filter @lenso/ui-docs test:hmr` against the running
 server. It temporarily edits and restores homepage sources, slows stylesheet

@@ -35,8 +35,6 @@ export const liquidMaterialStyles = stylex.create({
     ":is(:not([data-material-resting]) > *)": {
       backgroundImage: "none",
       backdropFilter: "blur(var(--lg-blur)) saturate(1)",
-      boxShadow:
-        "var(--lenso-glass-panel-shadow, var(--lenso-glass-shadow, inset 0 1px 0 rgb(255 255 255 / .35), inset 0 -1px 0 rgb(255 255 255 / .25), 0 0 0 .5px rgb(0 0 0 / .14), var(--lenso-material-panel-shadow)))",
       "::after": { display: "none" },
     },
     ":is([data-material-paints]):is(:not([data-material-resting]) > *)": {
@@ -371,7 +369,6 @@ export const materialStyles = stylex.create({
     "::after": { insetInlineStart: 0, insetBlock: 0, width: "var(--material-edge-hairline)" },
   },
   softLayer: {
-    opacity: "var(--material-edge-visibility, 1)",
     ":is([data-contrast='increased'] *)": { display: "none" },
     "@media (prefers-reduced-transparency: reduce)": { display: "none" },
     "@media (forced-colors: active)": { display: "none" },
@@ -389,7 +386,7 @@ export const materialStyles = stylex.create({
   // composited kernels are not a single variable-sigma Gaussian.
   softMask: (mask: string) => ({ maskImage: mask }),
   softProgressive: (blur: number, mask: string) => ({
-    backdropFilter: `blur(${blur}px)`,
+    backdropFilter: `blur(calc(var(--material-edge-visibility, 1) * ${blur}px))`,
     maskImage: mask,
   }),
   top: { top: 0, "--material-edge-direction": "to bottom" },

@@ -39,7 +39,8 @@ targets, focus rings, refs and native events remain on the original DOM; the
 decorative connecting neck is not a hit target. Nested containers are independent.
 
 Compatible untinted iOS 27 small/clear members share a group surface with the
-reference's large-surface linear tone, while standalone controls retain their
+linear tone transfer. In light mode the group tone follows the member height.
+In dark mode it uses the large-surface tone. Standalone controls retain their
 size-fitted tone. The group omits per-button inner shading and uses one exterior
 hairline, directional rim and outer shadow. Tinted and other material
 profiles retain their existing recipes. Matching members use a combined distance field in both separated and connected states. Their separate background copies and internal

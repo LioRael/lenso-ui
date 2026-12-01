@@ -47,11 +47,13 @@ const Scope = defineComponent({
     contrast: String as PropType<"standard" | "increased">,
     level: String as PropType<"base" | "elevated">,
     glassTint: Number,
+    glassRefraction: String as PropType<"on" | "off">,
     glassTransparency: Number,
   },
   setup(props, { attrs, slots }) {
     return () => {
       const values: Record<string, string> = {};
+      if (props.glassRefraction) values["--lenso-glass-refraction-mode"] = props.glassRefraction;
       if (props.glassTint !== undefined)
         values["--lenso-glass-tint-amount"] = String(amount(props.glassTint, 0.5));
       if (props.glassTransparency !== undefined)

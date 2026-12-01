@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { openMenuFixture } from "./menu-fixture-page.mjs";
 import { chromium, webkit } from "playwright";
 
 // Resting material checks do not catch the native moving renderer dropping
@@ -28,17 +29,11 @@ for (const [engine, type] of [
         });
         const errors = [];
         page.on("pageerror", (error) => errors.push(error.message));
-        await page.goto(`${base}/cn/docs/react/components/menu`);
-        await page.getByRole("button", { name: "Actions", exact: true }).waitFor();
+        await openMenuFixture(page, base);
         await page.evaluate(
           async ({ kind, theme }) => {
             const { mount } = await import("/test/menu-close-fixture.tsx");
-            for (const child of document.body.children)
-              if (child instanceof HTMLElement) child.hidden = true;
-            const host = document.createElement("div");
-            host.id = "moving-glass-preferences";
-            document.body.append(host);
-            mount(host, kind, theme);
+            mount(document.querySelector("#fixture"), kind, theme);
           },
           { kind, theme },
         );
@@ -87,7 +82,14 @@ for (const [engine, type] of [
               .find((value) => value.includes("blur("));
             const rim = lens.querySelector("[data-lenso-live-rim]");
             const box = surface.getBoundingClientRect();
+            const transform = getComputedStyle(surface).transform;
+            const matrix = new DOMMatrixReadOnly(transform === "none" ? undefined : transform);
+            const paint = layers[0] && new DOMMatrixReadOnly(getComputedStyle(layers[0]).transform);
+            const turned = matrix.b !== 0 || matrix.c !== 0;
             return {
+              shadow: style.boxShadow,
+              angle: Math.atan2(matrix.b, matrix.a),
+              paintAngle: paint ? Math.atan2(paint.b, paint.a) : null,
               moving: !surface.hasAttribute("data-material-resting"),
               opaque: lens.hasAttribute("data-lenso-glass-opaque"),
               background: style.backgroundImage,
@@ -97,8 +99,8 @@ for (const [engine, type] of [
               rim: !!rim && lens.hasAttribute("data-material-live-rim"),
               rimWidth: rim?.width / 2 - 2,
               rimHeight: rim?.height / 2 - 2,
-              width: box.width,
-              height: box.height,
+              width: turned ? surface.offsetWidth * Math.hypot(matrix.a, matrix.b) : box.width,
+              height: turned ? surface.offsetHeight * Math.hypot(matrix.c, matrix.d) : box.height,
               coverage: rim
                 ? rim
                     .getContext("2d")
@@ -108,6 +110,8 @@ for (const [engine, type] of [
             };
           });
         const assertContour = (state) => {
+          if (state.paintAngle !== null)
+            assert.ok(Math.abs(state.paintAngle - state.angle) < 0.015, JSON.stringify(state));
           assert.equal(state.rim, true, `${engine}/${theme}/${kind}: missing live foreground`);
           assert.equal(state.coverage, true, `${engine}/${theme}/${kind}: empty foreground`);
           assert.ok(Math.abs(state.rimWidth - state.width) <= 1, JSON.stringify(state));
@@ -115,7 +119,7 @@ for (const [engine, type] of [
         };
         assertContour(await read());
         const set = async (amount, tint) => {
-          await page.locator("#moving-glass-preferences > [data-theme]").evaluate(
+          await page.locator("#fixture > [data-theme]").evaluate(
             (scope, [amount, tint]) => {
               scope.style.setProperty("--lenso-glass-transparency", String(amount));
               scope.style.setProperty("--lenso-glass-tint-amount", String(tint));
@@ -140,13 +144,19 @@ for (const [engine, type] of [
         await set(1, 1);
         state = await read();
         assert.equal(state.blur, 15.3);
-        assert.ok(state.background.includes(theme === "dark" ? "0.95" : "0.96"));
+        assert.ok(
+          state.background.includes(theme === "dark" ? "0.95" : "0.96"),
+          JSON.stringify({ engine, theme, kind, state }),
+        );
         assertContour(state);
         await page.keyboard.press("Escape");
         await page.clock.runFor(32);
         state = await read();
         assert.equal(state.moving, true);
-        assert.ok(state.background.includes(theme === "dark" ? "0.95" : "0.96"));
+        assert.ok(
+          state.background.includes(theme === "dark" ? "0.95" : "0.96"),
+          JSON.stringify({ engine, theme, kind, state }),
+        );
         assertContour(state);
         if (kind !== "cascade") {
           await trigger.evaluate((e) => e.click());
@@ -154,11 +164,14 @@ for (const [engine, type] of [
           await set(1, 0);
           state = await read();
           assert.ok(Math.abs(state.blur - 1.3) < 0.001, JSON.stringify(state));
+          const movingShadow = state.shadow;
           await page.emulateMedia({ reducedMotion: "reduce" });
-          await page.waitForTimeout(100);
           await page.clock.runFor(32);
-          assert.equal((await read()).moving, false);
-          assertContour(await read());
+          await surface.and(page.locator("[data-material-resting]")).waitFor({ state: "attached" });
+          const settled = await read();
+          assert.equal(settled.moving, false);
+          assert.equal(settled.shadow, movingShadow, "settling must retain the contour's shadow");
+          assertContour(settled);
         }
         await page.keyboard.press("Escape");
         await page.clock.runFor(1000);

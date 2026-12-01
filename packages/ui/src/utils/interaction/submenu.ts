@@ -114,6 +114,11 @@ export function useSubmenuPopupRef(
     let spring: ReturnType<typeof createSpring> | undefined;
     let observer: MutationObserver | undefined;
     const cancelPlacement = afterMenuPlacement(element, () => {
+      // A pointer-opened submenu can leave focus on the covered parent row in
+      // WebKit. The next Escape then dismisses the parent along with its child.
+      if (element.hasAttribute("data-open") && element.ownerDocument.activeElement === item) {
+        heading.focus({ preventScroll: true });
+      }
       const popupBox = element.getBoundingClientRect();
       const titleBox = heading.getBoundingClientRect();
       const initialScaleX = popupBox.width / element.offsetWidth || 1;

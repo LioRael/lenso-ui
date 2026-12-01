@@ -65,11 +65,10 @@ for (const [name, engine] of [
     const started = performance.now();
     await page.waitForLoadState("networkidle");
     await page.goto(`${base}/en/docs/react/components/button`);
-    await page
-      .locator("[data-example-mounted]")
-      .first()
-      .waitFor({ state: "attached", timeout: 60000 });
-    console.log(name, "examples mounted");
+    const story = page.locator('[data-component-story="Button"]');
+    const ready = story.locator("[data-ready]").first();
+    await ready.waitFor({ state: "attached", timeout: 60000 });
+    console.log(name, "playground hydrated");
     const firstReady = performance.now() - started;
     const body = await page.locator("body").evaluate((node) => ({
       position: getComputedStyle(node).position,
@@ -86,12 +85,12 @@ for (const [name, engine] of [
     await page.evaluate(() => window.scrollTo(0, 400));
     const header = page.locator("[data-docs-header-backdrop][data-scroll-active]");
     await header.waitFor({ state: "attached" });
-    const headerBackground = await header.evaluate(
-      (node) => getComputedStyle(node).backgroundColor,
-    );
+    assert.equal(await header.getAttribute("data-variant"), "hard");
+    assert.equal(await header.getAttribute("data-edge"), "top");
     assert.ok(
-      !["transparent", "rgba(0, 0, 0, 0)", "color(srgb 0 0 0 / 0)"].includes(headerBackground),
-      "The soft edge needs a header surface behind navigation controls",
+      await header.evaluate(
+        (e) => Number(e.style.getPropertyValue("--material-edge-visibility")) > 0,
+      ),
     );
     await page.evaluate(() => window.scrollTo(0, 0));
 
@@ -101,13 +100,10 @@ for (const [name, engine] of [
       true,
     );
     await page.getByRole("button", { name: "Reset", exact: true }).click();
-    const example = page.locator("[data-example-name]").first();
-    await example.getByRole("tab", { name: "Source", exact: true }).click();
-    await page.waitForFunction(() =>
-      document.querySelector("[data-example-name] pre")?.textContent.includes("import"),
-    );
-    assert.ok((await example.locator("pre").innerText()).includes("@lenso/ui"));
-    await example.getByRole("tab", { name: "Preview", exact: true }).click();
+    await story.getByRole("tab", { name: "Code", exact: true }).click();
+    await story.locator("[data-highlighted]").first().waitFor();
+    assert.ok((await story.locator("pre").first().innerText()).includes("@lenso/ui"));
+    await story.getByRole("tab", { name: "Live preview", exact: true }).click();
     console.log(name, "source loaded");
     await page.getByRole("button", { name: "Search documentation", exact: true }).click();
     const dialog = page.getByRole("dialog");
@@ -120,16 +116,17 @@ for (const [name, engine] of [
       .waitFor({ timeout: 15000 });
     console.log(name, "search ready");
     await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
     await page.evaluate(() => {
       window.__docsSidebar = document.querySelector("aside");
     });
     const navigationStarted = performance.now();
     await page
       .getByRole("navigation", { name: "Documentation pages", exact: true })
-      .getByRole("link", { name: "Accordion", exact: true })
+      .getByRole("link", { name: "GlassButton", exact: true })
       .click();
-    await page.waitForURL("**/en/docs/react/components/accordion");
-    await page.getByRole("heading", { name: "Accordion", level: 1, exact: true }).waitFor();
+    await page.waitForURL("**/en/docs/react/components/glass-button");
+    await page.getByRole("heading", { name: "GlassButton", level: 1, exact: true }).waitFor();
     const navigation = performance.now() - navigationStarted;
     assert.equal(
       await page.evaluate(() => window.__docsSidebar === document.querySelector("aside")),
@@ -139,11 +136,13 @@ for (const [name, engine] of [
     await page.waitForLoadState("networkidle");
     await page.goto(`${base}/cn/docs/react/components/button`);
     await page.waitForFunction(() => document.documentElement.lang === "zh-CN");
-    await page.locator("[data-example-mounted]").first().waitFor({ state: "attached" });
-    await page.getByRole("button", { name: "切换语言", exact: true }).click();
-    await page.getByRole("menuitemradio", { name: "English", exact: true }).click();
+    await ready.waitFor({ state: "attached" });
+    await page.getByRole("button", { name: "设置", exact: true }).click();
+    const localeSettings = page.getByRole("dialog", { name: "设置", exact: true });
+    await localeSettings.getByRole("button", { name: "语言", exact: true }).click();
+    await localeSettings.getByRole("link", { name: "English", exact: true }).click();
     await page.waitForURL("**/en/docs/react/components/button");
-    await page.getByRole("button", { name: "Click me", exact: true }).first().waitFor();
+    await story.getByRole("button", { name: "Continue", exact: true }).waitFor();
     await page.waitForLoadState("networkidle");
     if (process.env.DOCS_STATIC === "1") {
       const redirects = await readFile(new URL("../out/_redirects", import.meta.url), "utf8");
@@ -162,7 +161,7 @@ for (const [name, engine] of [
     for (const locale of ["en", "cn"])
       assert.equal((await page.request.get(`${base}/${locale}/theme-builder`)).status(), 404);
     await page.goto(`${base}/en/docs/react/components/button`);
-    await page.locator("[data-example-mounted]").first().waitFor({ state: "attached" });
+    await ready.waitFor({ state: "attached" });
     await page.setViewportSize({ width: 746, height: 795 });
     await page.getByRole("button", { name: "Browse documentation", exact: true }).click();
     await page.getByRole("dialog", { name: "Browse documentation", exact: true }).waitFor();
@@ -187,7 +186,7 @@ for (const [name, engine] of [
     let hmr;
     if (name === "chromium" && process.env.DOCS_HMR === "1") {
       await page.setViewportSize({ width: 1280, height: 900 });
-      const file = new URL("../src/demos/en/button/basic.tsx", import.meta.url);
+      const file = new URL("../src/stories/button.tsx", import.meta.url);
       const original = await readFile(file, "utf8");
       try {
         const t = performance.now();
@@ -195,11 +194,11 @@ for (const [name, engine] of [
           file,
           original
             .replace(
-              'import { Button } from "@lenso/ui";',
-              'import { Button } from "@lenso/ui";\nimport * as stylex from "@stylexjs/stylex";\nconst probe=stylex.create({button:{backgroundColor:"#123456"}});',
+              "const s = stylex.create({",
+              'const s = stylex.create({ probe: { backgroundColor: "#123456" },',
             )
-            .replace("Click me", "HMR verified")
-            .replace("<Button onClick", "<Button xstyle={probe.button} onClick"),
+            .replace('{example !== "icon-only" && label}', "HMR verified")
+            .replace("{...props}", "{...props} xstyle={s.probe}"),
         );
         await page.getByRole("button", { name: "HMR verified", exact: true }).waitFor();
         await page.waitForFunction(() => {
@@ -245,7 +244,14 @@ for (const [name, engine] of [
         await page.locator("[data-provider-hmr-probe]").waitFor({ state: "detached" });
       }
     }
-    await assertTabBarMotion(page, base);
+    const phone = await browser.newPage({
+      viewport: { width: 390, height: 795 },
+      deviceScaleFactor: 2,
+      colorScheme: "light",
+    });
+    phone.on("pageerror", (e) => errors.push({ url: phone.url(), message: e.message }));
+    await assertTabBarMotion(phone, base);
+    await phone.close();
     await assertSidebarMotion(page, base);
     assert.deepEqual(errors, [], `${name}: browser errors ${JSON.stringify(failed)}`);
     report.push({

@@ -29,7 +29,7 @@ test.each(["AppleWebKit/605.1.15", "Chrome/156"])(
       Object.defineProperties(node, { offsetWidth: { value: 58 }, offsetHeight: { value: 38 } });
       node.getBoundingClientRect = () => new DOMRect(0, 0, 58, 38);
     }
-    const lenses = knobs.map((knob) =>
+    const lenses = knobs.map((knob, index) =>
       createControlLens(
         knob,
         content,
@@ -41,6 +41,7 @@ test.each(["AppleWebKit/605.1.15", "Chrome/156"])(
           splay: 0.5,
           paintsLight: true,
           pill: true,
+          sourceOverlap: index === 0 ? 1 : 0,
         },
         track,
         clip,
@@ -69,6 +70,8 @@ test.each(["AppleWebKit/605.1.15", "Chrome/156"])(
         height: 38,
       });
       lenses[1]!.setActive(true);
+      expect(track.style.maskSize).toBe("100% 100%, 56px 36px, 58px 38px");
+      expect(track.style.maskPosition).toBe("0 0, 13px 21px, 100px 20px");
       expect(clip.style.maskComposite).toBe(webkit ? "add" : "");
       expect(clip.style.maskPosition).toBe(webkit ? "12px 20px, 100px 20px" : "");
       if (!webkit) expect(clip.style.maskImage).toBe(previous);

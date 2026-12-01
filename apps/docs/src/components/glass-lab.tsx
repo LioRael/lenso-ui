@@ -6,6 +6,7 @@ import * as stylex from "@stylexjs/stylex";
 import { Button, GlassButton, GlassContainer, Link, Menu, Slider, ThemeScope } from "@lenso/ui";
 import { Heart, Plus, Sliders } from "@gravity-ui/icons";
 import { glassLab as s } from "@/styles/glass-lab.stylex";
+import { GlassLensLab } from "./glass-lens-lab";
 
 function Piece({
   children,
@@ -85,6 +86,7 @@ function Piece({
 
 export function GlassLab({ locale }: { locale: "en" | "cn" }) {
   const cn = locale === "cn";
+  const [refraction, setRefraction] = useState(true);
   const [dark, setDark] = useState(false);
   const [tint, setTint] = useState(0.5);
   const [gap, setGap] = useState(6);
@@ -97,11 +99,23 @@ export function GlassLab({ locale }: { locale: "en" | "cn" }) {
     setCount((count) => count + 1);
   };
   return (
-    <ThemeScope theme={dark ? "dark" : "light"} glassTint={tint} xstyle={s.root}>
+    <ThemeScope
+      theme={dark ? "dark" : "light"}
+      glassTint={tint}
+      glassRefraction={refraction ? "on" : "off"}
+      xstyle={s.root}
+    >
       <header {...stylex.props(s.header)}>
         <Link render={<NextLink href={cn ? "/cn" : "/"} />}>
           {cn ? "返回首页" : "Back to home"}
         </Link>
+        <Button
+          variant="bordered"
+          aria-pressed={refraction}
+          onClick={() => setRefraction(!refraction)}
+        >
+          {cn ? "背景折射" : "Backdrop refraction"}
+        </Button>
         <Button variant="bordered" onClick={() => setDark(!dark)}>
           {dark ? (cn ? "浅色外观" : "Light appearance") : cn ? "深色外观" : "Dark appearance"}
         </Button>
@@ -247,6 +261,7 @@ export function GlassLab({ locale }: { locale: "en" | "cn" }) {
             </output>
           </aside>
         </div>
+        <GlassLensLab cn={cn} />
       </main>
     </ThemeScope>
   );

@@ -73,6 +73,7 @@ const Surface = defineComponent({
             ],
             attrs,
           ),
+          "data-lenso-glass-surface": "",
           ref: element,
         },
         slots["default"]?.(),

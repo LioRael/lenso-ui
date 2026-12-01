@@ -90,6 +90,7 @@ export const switchStyles = stylex.create({
       borderRadius: "inherit",
       pointerEvents: "none",
       zIndex: 0,
+      opacity: "calc((var(--lg-switch-face, 1) - .09) / .91)",
       backgroundColor: {
         default: "transparent",
         "@media (hover: hover) and (pointer: fine)": {
@@ -102,9 +103,9 @@ export const switchStyles = stylex.create({
     },
     transform: {
       default:
-        "translate(var(--lg-switch-x, 0px), -50%) scale(var(--lg-switch-lift-x, .6551724), var(--lg-switch-lift-y, .6315789))",
+        "translate(var(--lg-switch-x, 0px), -50%) scale(var(--lg-switch-lift-x, .65), var(--lg-switch-lift-y, .65))",
       ":is([data-checked])":
-        "translate(var(--lg-switch-x, calc(22px * var(--lg-scale, .375) / .375)), -50%) scale(var(--lg-switch-lift-x, .6551724), var(--lg-switch-lift-y, .6315789))",
+        "translate(var(--lg-switch-x, calc(22px * var(--lg-scale, .375) / .375)), -50%) scale(var(--lg-switch-lift-x, .65), var(--lg-switch-lift-y, .65))",
     },
   },
   icon: {

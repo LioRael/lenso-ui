@@ -14,7 +14,7 @@ export function Scrolling() {
       <Sheet.Trigger render={<Button />}>打开笔记</Sheet.Trigger>
       <Sheet.Backdrop />
       <Sheet.Content>
-        <Sheet.Handle />
+        <Sheet.Handle aria-label="调整面板高度" />
         <Sheet.Header>
           <Sheet.Close aria-label="关闭" />
           <Sheet.Title>笔记</Sheet.Title>

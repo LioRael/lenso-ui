@@ -5,7 +5,13 @@
  */
 import { appendAppleMaterial } from "./apple-material.js";
 import { foregroundRim, foregroundRimShadow, hasForegroundRim } from "./foreground-rim.js";
-import { maps, type Shape, type GeometrySampler, type OpticalFields } from "./optical-fields.js";
+import {
+  maps,
+  surfaceBezel,
+  type Shape,
+  type GeometrySampler,
+  type OpticalFields,
+} from "./optical-fields.js";
 export {
   maps,
   type Shape,
@@ -13,10 +19,15 @@ export {
   type GeometrySampler,
   type OpticalFields,
 } from "./optical-fields.js";
-import { findBackdrop, copyBackdrop } from "./backdrop.js";
+import { findBackdrop, copyBackdrop, watchBackdropMarks, watchCopy } from "./backdrop.js";
 import { paintBackdrop } from "./panel-backdrop.js";
-import { paintMaterialBackdrop } from "./backdrop-paints.js";
-import { glassIsOpaque, observeGlassPreferences, watchGlassPreferences } from "./preferences.js";
+import { materialBackdropTone, paintMaterialBackdrop } from "./backdrop-paints.js";
+import {
+  glassIsOpaque,
+  glassRefracts,
+  observeGlassPreferences,
+  watchGlassPreferences,
+} from "./preferences.js";
 import { attachBackdropSnapshot, type GlassBackdropSource } from "./backdrop-snapshot.js";
 import { coreOptics, registerCoreOptics } from "./core-optics.js";
 import { whenNearViewport } from "./initial-visibility.js";
@@ -630,15 +641,36 @@ export function readLens(
     return Number.isFinite(value) ? value : undefined;
   };
   const bezelRatio = length("--lg-edge-bezel-ratio");
+  const magnifier = element.hasAttribute("data-lenso-magnifier");
+  const surface = !magnifier && element.hasAttribute("data-lenso-glass-surface");
+  const depth = magnifier ? length("--lg-glass-depth") : undefined;
+  const split = magnifier || surface ? length("--lg-glass-dispersion") : undefined;
   const shape = {
     anchorEdge: length("--lg-anchor-edge") === 1,
     edgeStrength: length("--lg-edge-strength"),
-    bezel: bezelRatio === undefined ? length("--lg-bezel") : Math.min(width, height) * bezelRatio,
+    bezel: surface
+      ? surfaceBezel(style, Math.min(width, height))
+      : depth !== undefined
+        ? (Math.min(width, height) * clamp(depth, 0, 1)) / 2
+        : bezelRatio === undefined
+          ? length("--lg-bezel")
+          : Math.min(width, height) * bezelRatio,
+    bend: surface
+      ? (length("--lg-glass-bend") ?? 2)
+      : magnifier
+        ? length("--lg-glass-bend")
+        : undefined,
     thickness: length("--lg-thickness"),
     level: length("--lg-refraction") ?? 1,
-    zoom: Math.max(1, length("--lg-zoom") ?? 1),
+    zoom: Math.max(
+      1,
+      (magnifier ? length("--lg-glass-zoom") : undefined) ?? length("--lg-zoom") ?? 1,
+    ),
     saturation: Math.max(1, length("--lg-rim-saturation") ?? 1),
-    dispersion: clamp(length("--lg-dispersion") ?? 0, 0, 1),
+    dispersion:
+      split !== undefined
+        ? clamp(split, 0, 3)
+        : clamp(length("--lg-dispersion") ?? (surface ? 0.6 : 0), 0, 1),
     faceSaturation: Math.max(0, length("--lg-saturation") ?? 1.5),
     lightIntensity: length("--lg-light-intensity"),
     lightAngle: length("--lg-light-angle") ?? 0,
@@ -818,6 +850,7 @@ function refract(
   selection: boolean,
   filtered: boolean,
   liveGeometry = false,
+  materialOnly = false,
 ): () => void {
   let cancel: (() => void) | undefined;
   let fitted: Lens | undefined;
@@ -905,7 +938,7 @@ function refract(
   };
   let appearance = "";
   const refreshMaterial = () => {
-    if (!filtered || selection) return;
+    if ((!filtered && !materialOnly) || selection) return;
     const geometry = readLens(element);
     if (!geometry?.shape.appleMode) return;
     const { shape } = geometry;
@@ -920,6 +953,13 @@ function refract(
     ]);
     if (next === appearance) return;
     appearance = next;
+    if (materialOnly) {
+      element.style.setProperty(
+        "--lg-filter",
+        materialBackdropTone(getComputedStyle(element), geometry),
+      );
+      return;
+    }
     const previous = material;
     material = createMaterialLens({
       ...shape,
@@ -985,7 +1025,7 @@ function refract(
   };
   // Popup material must exist before its first paint; optical maps still wait
   // for visibility. Hidden native popups acquire size in the resize callback.
-  if (liveGeometry || element.hasAttribute("data-material-lens")) refreshMaterial();
+  if (liveGeometry || materialOnly || element.hasAttribute("data-material-lens")) refreshMaterial();
   const stopWaiting = whenNearViewport(element, () => {
     nearViewport = true;
     paintRim();
@@ -1033,9 +1073,26 @@ function refract(
   surface?.addEventListener("transitionend", radiusEnd);
   surface?.addEventListener("transitioncancel", radiusEnd);
   // A theme change invalidates an in-flight encode before it can paint stale pixels.
+  const adjustable = element.matches("[data-lenso-magnifier], [data-lenso-glass-surface]");
+  const recipe = () => {
+    const style = getComputedStyle(element);
+    return ["depth", "bend", "dispersion", "zoom"]
+      .map((key) => style.getPropertyValue("--lg-glass-" + key))
+      .join("|");
+  };
+  let previousRecipe = adjustable ? recipe() : "";
   const themes =
-    getComputedStyle(element).getPropertyValue("--lg-material").trim() === "apple"
-      ? new MutationObserver(() => {
+    adjustable || getComputedStyle(element).getPropertyValue("--lg-material").trim() === "apple"
+      ? new MutationObserver((records) => {
+          if (adjustable) {
+            const next = recipe();
+            if (
+              previousRecipe === next &&
+              records.every((record) => record.attributeName === "style")
+            )
+              return;
+            previousRecipe = next;
+          }
           paintRim();
           if (nearViewport) refreshMaterial();
           schedule(false, true);
@@ -1044,7 +1101,7 @@ function refract(
   for (let node: HTMLElement | null = element; node && themes; node = node.parentElement)
     themes.observe(node, {
       attributes: true,
-      attributeFilter: ["class", "data-theme"],
+      attributeFilter: adjustable ? ["class", "style", "data-theme"] : ["class", "data-theme"],
     });
   return () => {
     disposed = true;
@@ -1099,7 +1156,13 @@ function attachOptics(
 ): () => void {
   const native = refractsBackdrop();
   // Native WebKit paint avoids rebuilding marked page content on control changes.
-  const nativeBlur = !native && /AppleWebKit\//.test(navigator.userAgent);
+  const nativeBlur =
+    !native &&
+    /AppleWebKit\//.test(navigator.userAgent) &&
+    !element.hasAttribute("data-lenso-magnifier");
+  const markedSurface =
+    nativeBlur && element.hasAttribute("data-lenso-glass-surface") && !selection;
+  if (markedSurface) element.setAttribute("data-lenso-live-glass", "");
   let ownedBackdrop: ReturnType<GlassBackdropSource>;
   if (backdropSource && liveBackdrop && !selection && !liveGeometry) {
     try {
@@ -1115,14 +1178,29 @@ function attachOptics(
       // A declined page owner leaves the ordinary backdrop-copy path available.
     }
   }
-  const canCopy =
-    !nativeBlur &&
-    !selection &&
-    !ownedBackdrop &&
-    (!native || getComputedStyle(element).getPropertyValue("--lg-material").trim() === "apple");
-  let source = canCopy ? findBackdrop(sourceAnchor ?? element) : null;
+  const discover = () => {
+    if (selection || ownedBackdrop) return null;
+    if (native && getComputedStyle(element).getPropertyValue("--lg-material").trim() !== "apple")
+      return null;
+    // A marked video has one shared decoder and frame clock, including on WebKit.
+    if (nativeBlur && !markedSurface && !element.ownerDocument.getElementsByTagName("video").length)
+      return null;
+    const found = findBackdrop(sourceAnchor ?? element);
+    if (
+      nativeBlur &&
+      !markedSurface &&
+      !(found instanceof HTMLVideoElement) &&
+      !found?.querySelector("video")
+    )
+      return null;
+    return found;
+  };
+  // Wait for visibility before subscribing an ordinary surface to marked scenes.
+  let source = markedSurface ? null : discover();
+  const copySource = (found: HTMLElement) =>
+    copyBackdrop(element, found, false, undefined, 0, native);
   const filtered = native;
-  let stopCopy = source ? copyBackdrop(element, source, false, undefined, 0, native) : undefined;
+  let stopCopy = source ? copySource(source) : undefined;
   const material = [
     "default",
     "glass-small",
@@ -1151,23 +1229,32 @@ function attachOptics(
     liveGeometry,
   );
   // Hydrated/hidden previews can acquire layout after the ref is attached.
-  const stopDiscovery = whenNearViewport(element, () => {
-    if (nativeBlur || source || selection || ownedBackdrop) return;
-    if (native && getComputedStyle(element).getPropertyValue("--lg-material").trim() !== "apple")
-      return;
-    const found = findBackdrop(sourceAnchor ?? element);
-    if (!found) return;
+  const syncSource = () => {
+    const found = discover();
+    if (found === source) return;
+    const hadSource = !!source;
+    stopCopy?.();
     source = found;
-    if (!material) {
+    if (found && !material) {
       stopPaint?.();
       stopPaint = undefined;
     }
-    stopCopy = copyBackdrop(element, source, false, undefined, 0, native);
-    if (!native) {
+    stopCopy = found ? copySource(found) : undefined;
+    if (!native && hadSource !== !!found) {
       stopLens();
-      stopLens = refract(element, selection, true, liveGeometry);
+      stopLens = refract(element, selection, !!found || ownedFilter, liveGeometry);
     }
-  });
+  };
+  let stopMarks: (() => void) | undefined;
+  const stopDiscovery = markedSurface
+    ? watchCopy(element, (visible) => {
+        stopMarks?.();
+        stopMarks = undefined;
+        if (visible) stopMarks = watchBackdropMarks(syncSource);
+      })
+    : whenNearViewport(element, () => {
+        if (!source) syncSource();
+      });
   let stopSnapshot: (() => void) | undefined;
   if (ownedBackdrop) {
     try {
@@ -1180,6 +1267,8 @@ function attachOptics(
   }
   return () => {
     stopDiscovery();
+    stopMarks?.();
+    if (markedSurface) element.removeAttribute("data-lenso-live-glass");
     stopSnapshot?.();
     stopLens();
     stopCopy?.();
@@ -1189,7 +1278,9 @@ function attachOptics(
 
 /** Refract a transparent foreground layer without capturing the page backdrop. */
 export function attachContentRefraction(element: HTMLElement): () => void {
-  return watchGlassPreferences(element, () => refract(element, true, true));
+  return watchGlassPreferences(element, (enabled) =>
+    enabled ? refract(element, true, true) : () => {},
+  );
 }
 
 /** Fit foreground light while a persistent native backdrop owns the material. */
@@ -1210,12 +1301,16 @@ export function attachGlassRim(element: HTMLElement, selection = false): () => v
 }
 
 export function attachGlass(element: HTMLElement, options: GlassOptions = {}): () => void {
+  const attach = (enabled: boolean) =>
+    enabled
+      ? attachOptics(element, options)
+      : refract(element, !!options.selection, false, options.liveGeometry, true);
   if (!options.liveBackdrop || !options.backdropSource || refractsBackdrop())
-    return watchGlassPreferences(element, () => attachOptics(element, options));
+    return watchGlassPreferences(element, attach);
   // Portalled live surfaces can use native paint until their first layout is complete.
   let stop: (() => void) | undefined;
   const cancel = whenNearViewport(element, () => {
-    stop = watchGlassPreferences(element, () => attachOptics(element, options));
+    stop = watchGlassPreferences(element, attach);
   });
   return () => {
     cancel();
@@ -1237,7 +1332,12 @@ export async function prewarmGlass(
   element: HTMLElement,
   { selection = false, signal }: GlassPrewarmOptions = {},
 ): Promise<boolean> {
-  if (signal?.aborted || !element.isConnected || glassIsOpaque(element)) return false;
+  const eligible = () =>
+    !signal?.aborted &&
+    element.isConnected &&
+    !glassIsOpaque(element) &&
+    glassRefracts(getComputedStyle(element));
+  if (!eligible()) return false;
   await new Promise<void>((resolve) => {
     const done = () => {
       cancel();
@@ -1247,11 +1347,11 @@ export async function prewarmGlass(
     const cancel = whenIdle(done);
     signal?.addEventListener("abort", done, { once: true });
   });
-  if (signal?.aborted || !element.isConnected) return false;
+  if (!eligible()) return false;
   const geometry = readLens(element);
   if (!geometry) return false;
   const { width, height, radius, shape } = geometry;
   const fitted = await lens(width, height, radius, selection, shape);
   release(fitted);
-  return !signal?.aborted && element.isConnected;
+  return eligible();
 }

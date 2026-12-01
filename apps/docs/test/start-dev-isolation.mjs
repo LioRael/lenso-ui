@@ -14,7 +14,7 @@ const server = await createServer({
       load(id) {
         assert.doesNotMatch(
           id,
-          /\/packages\/(?:ui|tokens|glass|docs)\/dist\//,
+          /\/packages\/(?:(?:ui|tokens|glass|docs)\/dist\/|primitives\/dist\/sheet\/)/,
           `Development loaded a build artifact: ${id}`,
         );
       },
@@ -39,31 +39,24 @@ try {
     const browser = await engine.launch();
     try {
       const page = await browser.newPage();
+      page.setDefaultNavigationTimeout(90_000);
       const errors = [];
       page.on("pageerror", (error) => errors.push(error.message));
       page.on("requestfailed", (request) => console.error(name, request.url(), request.failure()));
       for (const locale of ["en", "cn"]) {
         const response = await page.goto(
           `${base}${locale}/docs/react/getting-started/installation`,
+          { waitUntil: "networkidle" },
         );
         assert.equal(response.status(), 200);
         await page.locator("pre span[style*='--shiki-light']").first().waitFor();
-        await page.waitForFunction(() => {
-          const button = document.querySelector('button[aria-label="Copy preserved source"]');
-          return (
-            button &&
-            Object.keys(button).some(
-              (key) => key.startsWith("__reactProps$") && typeof button[key].onClick === "function",
-            )
-          );
-        });
         await page
           .getByRole("button", { name: "Copy preserved source", exact: true })
           .first()
           .click();
         await page
           .locator("output")
-          .filter({ hasText: /Source copied|Clipboard unavailable/ })
+          .filter({ hasText: /Source copied|Clipboard unavailable|源码已复制|无法访问剪贴板/ })
           .first()
           .waitFor({ state: "attached" });
         for (const theme of ["light", "dark"]) {
@@ -89,12 +82,28 @@ try {
           }
         }
       }
-      const response = await page.goto(`${base}en/docs/react/components/button`);
+      const response = await page.goto(`${base}en/docs/react/components/button`, {
+        waitUntil: "networkidle",
+      });
       assert.equal(response.status(), 200);
       await page.locator('[data-component-story="Button"]').waitFor();
+      await page.goto(`${base}cn/docs/react/components/sheet`, { waitUntil: "networkidle" });
+      const story = page.locator('[data-component-story="Sheet"]');
+      const trigger = story.getByRole("button", { name: "打开面板", exact: true });
+      await trigger.scrollIntoViewIfNeeded();
+      await story.locator("[data-ready]").first().waitFor({ state: "attached" });
+      await trigger.click();
+      const sheet = page.getByRole("dialog", { name: "详情" });
+      await sheet.getByRole("button", { name: "调整面板高度" }).press("End");
+      await page.waitForFunction(
+        (element) => element?.getAttribute("data-snap-point") === "1",
+        await sheet.elementHandle(),
+      );
+      await sheet.getByRole("button", { name: "关闭", exact: true }).click();
+      await sheet.waitFor({ state: "hidden" });
       assert.deepEqual(errors, []);
       console.log(
-        `${name}: bilingual code colors in both themes and source-based Button SSR passed.`,
+        `${name}: bilingual code colors in both themes and source-based Button SSR and Sheet interaction passed.`,
       );
     } finally {
       await browser.close();

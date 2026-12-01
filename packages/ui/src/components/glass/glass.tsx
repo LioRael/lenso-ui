@@ -30,6 +30,7 @@ export function Glass({ ref, render, xstyle, style, elastic = false, ...props }:
     {
       ...mergeProps(compiled, props, {
         style: mergeStyle(compiled.style, style),
+        "data-lenso-glass-surface": "",
         "data-lenso-slot": props["data-lenso-slot"] ?? "glass",
       }),
       ref: glassRef,

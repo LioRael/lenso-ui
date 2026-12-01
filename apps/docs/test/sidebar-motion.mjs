@@ -7,16 +7,19 @@ export async function assertSidebarMotion(p, base) {
   await p.setViewportSize({ width: 1194, height: 834 });
   await p.emulateMedia({ reducedMotion: "no-preference" });
   await p.goto(`${base}/en/docs/react/components/sidebar`, { waitUntil: "domcontentloaded" });
-  await p.waitForFunction(
-    () => {
-      const e = document.querySelector("#nd-sidebar [data-lenso-slot=sidebar-disclosure-trigger]");
-      return e && Object.keys(e).some((k) => k.startsWith("__reactProps"));
-    },
-    null,
-    { timeout: 60000 },
-  );
+  await p
+    .locator('[data-docs-header-backdrop][data-lenso-slot="scroll-edge"]')
+    .waitFor({ state: "attached" });
   const t = p.locator("#nd-sidebar [data-lenso-slot=sidebar-disclosure-trigger]").first();
   await t.scrollIntoViewIfNeeded();
+  if ((await t.getAttribute("aria-expanded")) === "true") {
+    const id = await t.getAttribute("aria-controls");
+    await t.click();
+    await p.waitForFunction(
+      (id) => !document.getElementById(id)?.getBoundingClientRect().height,
+      id,
+    );
+  }
   async function capture() {
     await p.evaluate(() => {
       window.sidebarFrames = [];
@@ -28,10 +31,14 @@ export async function assertSidebarMotion(p, base) {
           ),
           panel =
             document.getElementById(e.getAttribute("aria-controls")) ?? window.sidebarMotionPanel,
-          row = panel?.querySelector("a");
+          row = panel?.querySelector("a"),
+          body = panel?.querySelector('[data-lenso-slot="sidebar-disclosure-body"]');
+        const bounds = panel?.getBoundingClientRect();
         if (panel) window.sidebarMotionPanel = panel;
         window.sidebarFrames.push({
-          height: panel?.getBoundingClientRect().height ?? 0,
+          height: bounds?.height ?? 0,
+          bottomGap:
+            body && bounds ? Math.abs(body.getBoundingClientRect().bottom - bounds.bottom) : 0,
           rowHeight: row?.getBoundingClientRect().height ?? null,
           arrow: getComputedStyle(e.querySelector("svg")).transform,
         });
@@ -44,14 +51,20 @@ export async function assertSidebarMotion(p, base) {
   await t.click();
   await p.waitForFunction(() => window.sidebarFrames.length >= 25);
   let frames = await p.evaluate(() => window.sidebarFrames);
+  assert.equal(await t.getAttribute("aria-expanded"), "true");
   assert(new Set(frames.map((f) => f.height)).size >= 4);
   assert(new Set(frames.map((f) => f.arrow)).size >= 4);
   assert(new Set(frames.filter((f) => f.rowHeight).map((f) => f.rowHeight)).size === 1);
+  assert(
+    frames.every((f) => !f.height || f.bottomGap < 1),
+    "rows stay anchored to the moving bottom edge",
+  );
   console.log("open: intermediate heights/arrow, unscaled row passed");
   await capture();
   await t.click();
   await p.waitForFunction(() => window.sidebarFrames.length >= 25);
   frames = await p.evaluate(() => window.sidebarFrames);
+  assert.equal(await t.getAttribute("aria-expanded"), "false");
   assert(new Set(frames.map((f) => f.height)).size >= 4);
   console.log("close: intermediate heights passed");
   await t.focus();
@@ -66,7 +79,7 @@ export async function assertSidebarMotion(p, base) {
   await t.click();
   await t.click();
   await p.waitForTimeout(40);
-  const panel = p.locator("#" + (await t.getAttribute("aria-controls")));
+  const panel = p.locator(`[id="${await t.getAttribute("aria-controls")}"]`);
   assert.equal(await panel.evaluate((e) => getComputedStyle(e).transitionDuration), "0s");
   await p.evaluate(() => (document.documentElement.dir = "rtl"));
   await t.click();

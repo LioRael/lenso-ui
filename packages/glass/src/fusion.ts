@@ -1,3 +1,4 @@
+import { glassRefracts } from "./preferences.js";
 import { createFusionOptics, sharesFusionMaterial } from "./fusion-optics.js";
 import { groupedGeometry } from "./fusion-geometry.js";
 
@@ -117,6 +118,7 @@ export function attachFusion(
   let retire = 0;
   const observed = new Set<HTMLElement>();
   const grouped = root.hasAttribute("data-lenso-glass-group");
+  let bending = true;
   let optics: ReturnType<typeof createFusionOptics> | undefined;
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
   const contrast = matchMedia("(forced-colors: active)");
@@ -152,6 +154,7 @@ export function attachFusion(
     let shapes: FusionShape[] = [];
     const shownMembers: HTMLElement[] = [];
     const recipes: string[] = [];
+    let membersRefract = true;
     const opaque =
       contrast.matches ||
       transparency.matches ||
@@ -166,11 +169,13 @@ export function attachFusion(
         Number(style.opacity) !== 0;
       if (!shown) continue;
       shownMembers.push(member);
+      membersRefract &&= glassRefracts(style);
       recipes.push(
         [
           member.getAttribute("data-variant"),
           member.getAttribute("data-pressed"),
           ...[
+            "--lenso-glass-refraction-mode",
             "--lg-material",
             "--apple-material-profile",
             "--lg-bezel",
@@ -283,7 +288,9 @@ export function attachFusion(
       surface.hidden = false;
     }
     const material = getComputedStyle(surface);
+    const bend = glassRefracts(material) && membersRefract;
     const next = JSON.stringify([
+      bend,
       left,
       top,
       paintWidth,
@@ -308,9 +315,14 @@ export function attachFusion(
       surface.style.width = `${paintWidth}px`;
       surface.style.height = `${paintHeight}px`;
       if (!disconnected) {
+        if (bending !== bend) {
+          optics?.destroy();
+          optics = undefined;
+          bending = bend;
+        }
         if (!optics || material.getPropertyValue("--lg-material").trim() !== "apple")
           surface.style.maskImage = fusionMasks(paintWidth, paintHeight, fused, spacing).bridge;
-        optics ??= createFusionOptics(surface);
+        optics ??= createFusionOptics(surface, bend);
         optics.update(paintWidth, paintHeight, fused, spacing, fusedMembers, grouped);
       }
     } else still++;

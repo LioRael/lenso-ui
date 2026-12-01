@@ -27,6 +27,7 @@ export function coreOptics(
     !shape.appleMode ||
     (shape.materialProfile !== "small" && shape.materialProfile !== "medium") ||
     shape.materialTint ||
+    shape.bend !== undefined ||
     shape.zoom !== 1 ||
     shape.saturation !== 1 ||
     shape.dispersion !== 0.2 ||

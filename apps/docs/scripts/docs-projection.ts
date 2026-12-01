@@ -245,8 +245,8 @@ const descriptions: Record<string, [string, string]> = {
     "复用 Sheet 的分享面板，包含目标横列和分组操作。",
   ],
   sidebar: [
-    "Sectioned application navigation with current-page links and collapsible groups.",
-    "具有当前页面链接和可折叠分组的应用导航。",
+    "Sectioned navigation with current-page links and collapsible groups. Sidebar.Layout opens it in a drawer below a configurable container width (768px by default).",
+    "支持当前页面链接和可折叠分组的导航。容器宽度低于断点时，Sidebar.Layout 将导航放入抽屉；默认断点为 768px。",
   ],
   "refresh-control": [
     "Pull-to-refresh with an explicit refresh action and asynchronous feedback.",
@@ -725,8 +725,8 @@ const contracts: Record<string, [string, string]> = {
     "Glass 只渲染光学表面，不附带官网放大镜的尺寸或动效预设。通过调用方样式设置尺寸与光学变量；拖动、抬升及弹簧形变使用 GlassMagnifier。",
   ],
   "glass-magnifier": [
-    "A draggable, animated magnifier built on Glass. draggable and animated default to true and can be disabled independently. The 210×150px lens has a 75px radius; caller styles can override these values. Its center stays within its parent, while its edges may extend outside. Reduced motion disables spring deformation. Provide equivalent controls when lens movement carries essential information.",
-    "基于 Glass 的可拖动、可动画放大镜。draggable 与 animated 默认开启，可分别关闭。镜片默认 210×150px、圆角 75px，允许调用方覆盖。中心限制在父容器内，边缘可超出。减少动态效果时关闭弹簧形变；如果移动镜片承载必要信息，应提供等价操作方式。",
+    "A draggable, animated magnifier built on Glass. draggable and animated default to true and can be disabled independently. The 210×150px lens has a 75px radius; caller styles can override these values. Dragging now keeps the resting lens inside its parent. Set tabIndex={0} and an accessible name to move by 10px with arrow keys or 40px with Shift. Set --lg-glass-depth, --lg-glass-bend, --lg-glass-dispersion, --lg-glass-zoom and --lg-blur to tune the lens. Reduced motion disables spring deformation. Provide equivalent controls when lens movement carries essential information.",
+    "基于 Glass 的可拖动、可动画放大镜。draggable 与 animated 默认开启，可分别关闭。镜片默认 210×150px、圆角 75px，允许调用方覆盖。拖动范围按静止镜片尺寸限制在父容器内。设置 tabIndex={0} 和无障碍名称后，方向键移动 10px，按住 Shift 移动 40px。通过 --lg-glass-depth、--lg-glass-bend、--lg-glass-dispersion、--lg-glass-zoom 和 --lg-blur 调节透镜。减少动态效果时关闭弹簧形变；如果移动镜片承载必要信息，应提供等价操作方式。",
   ],
   "glass-button": [
     "Use default or prominent glass for floating controls and navigation. Sizes sm/md/lg are 28/34/50px high, including square icon-only frames. destructive and tint choose color independently. Icon-only actions require an accessible name. elastic defaults to true; icon-only controls enlarge by about 12/14/20px and return without undershooting their rest size. Default press lighting uses a bright neutral surface in both appearances with a readable dark label; prominent controls keep a tinted pressed fill. Joined ButtonGroup members disable individual deformation to preserve seams. Use isDetached for separate elastic controls. Web glass is not pixel-identical to Figma's native GLASS effect.",

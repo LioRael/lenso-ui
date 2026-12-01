@@ -42,6 +42,7 @@ export interface MenuPose {
   left: number;
   top: number;
   corner: number;
+  lean: number;
   zoom: number;
   opacity: number;
   items: number;
@@ -78,6 +79,7 @@ export function sampleMenu(
     const row = rowAt(opening, at);
     return {
       ...sampleMenuOpening(time, from, to, radius),
+      lean: 0,
       zoom: row[3]!,
       opacity: 1,
       items: clamp((at - 1) / 6),
@@ -94,6 +96,7 @@ export function sampleMenu(
   const direction = to.height / 2 >= from.y + from.height / 2 ? 1 : -1;
   return {
     ...sampleMenuClosing(time, from, to, radius),
+    lean: 0,
     zoom: returning ? 1 : 1 - 0.18 * clamp(time / 150),
     opacity: returning ? 0 : 1,
     items: clamp(1 - at / 4),
@@ -103,4 +106,47 @@ export function sampleMenu(
     triggerScale: source.scale,
     triggerLift: source.lift * direction,
   };
+}
+
+const smooth = (value: number) => {
+  const t = clamp(value);
+  return t * t * (3 - 2 * t);
+};
+
+/** Keep ink and the circular trigger's brief lean on the reversible shape timeline. */
+export function finishMenuPose(
+  pose: MenuPose,
+  open: boolean,
+  from: { width: number; height: number; x: number; y: number },
+  to: { width: number; height: number },
+  circular: boolean,
+): MenuPose {
+  const dx = to.width - from.width;
+  const dy = to.height - from.height;
+  const distanceSquared = dx * dx + dy * dy;
+  if (distanceSquared < 1) return pose;
+  const exposed = clamp(
+    ((pose.width - from.width) * dx + (pose.height - from.height) * dy) / distanceSquared,
+  );
+  if (open) {
+    pose.items = Math.max(pose.items, clamp((exposed - 0.12) / 0.6));
+    pose.blur *= 1 - 0.85 * exposed;
+  } else {
+    pose.items = clamp((exposed - 0.5) / 0.5);
+  }
+  if (!circular || exposed >= 0.44 || pose.opacity === 0) return pose;
+
+  // Narrow the drop on its existing centre line, then recover the sampled panel.
+  const pinch = smooth(exposed / 0.14) * (1 - smooth((exposed - 0.14) / 0.3));
+  const width = pose.width + (from.width * 0.72 - pose.width) * pinch;
+  const height = pose.height + (Math.min(pose.height, width * 1.45) - pose.height) * pinch;
+  const horizontal = Math.sign(from.x + from.width / 2 - to.width / 2);
+  const vertical = Math.sign(to.height / 2 - from.y - from.height / 2);
+  pose.lean = 11.1 * pinch * horizontal * vertical;
+  pose.left += (pose.width - width) / 2;
+  pose.top += (pose.height - height) / 2;
+  pose.width = width;
+  pose.height = height;
+  pose.corner = Math.min(pose.corner, width / 2, height / 2);
+  return pose;
 }
