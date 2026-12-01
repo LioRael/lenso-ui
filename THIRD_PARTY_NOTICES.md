@@ -25,6 +25,10 @@ The magnifier controls, demo ranges and keyboard steps adapt the
 [Glisse lens example](https://github.com/0kzh/glisse/blob/a692109f74b993beedf9168ed447d4084237d1dd/site/src/examples/lens.tsx)
 under the same MIT notice. Lenso fits these settings to its own optical maps.
 
+The ordinary Glass bevel and dispersion defaults adapt
+[Glisse glass refraction](https://github.com/0kzh/glisse/blob/a692109f74b993beedf9168ed447d4084237d1dd/src/internal/refraction.ts)
+under the same MIT notice.
+
 The TabBar label lens and spring adapt
 [Glisse selection motion](https://github.com/0kzh/glisse/blob/a692109f74b993beedf9168ed447d4084237d1dd/src/internal/segments.tsx)
 under the same MIT notice.

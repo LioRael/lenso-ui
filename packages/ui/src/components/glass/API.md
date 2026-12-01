@@ -10,12 +10,20 @@ without adding activation semantics. Inside `GlassContainer`, rendered geometry
 including this deformation participates in the shared fusion surface. Use
 `GlassContainer.Item` with `render` to keep a custom control's native element.
 
-Chromium can filter the live backdrop. For video, mark the `<video>` or its
-containing sibling with `data-lenso-backdrop`. Where the browser uses a copy,
-visible lenses share the original player's video frames. Playback, sound,
-controls and seeking belong to that player. A paused seek refreshes the glass.
-WebKit uses native blur and rim on ordinary glass over other content. The
-magnifier can also refract a marked image or DOM scene through a copy.
+Ordinary Glass uses 3px of frost by default. Chromium can filter the live page.
+In Safari, mark a sibling behind the surface with `data-lenso-backdrop`. A
+covering image, canvas or video supplies the whole face. A marked DOM scene
+supplies the bent rim and Safari frosts the real content in the middle. An
+unmarked background uses native frost and edge light. A DOM replay supports
+up to 256 elements and excludes embedded documents, custom elements and
+editable controls. Larger scenes can provide a marked image or canvas.
+
+The default bevel extends 30% of the shorter side, up to 36px. Set
+`--lg-glass-depth` to a fraction of half the shorter side, `--lg-glass-bend`
+for signed bend strength (default 2), `--lg-glass-dispersion` for the colour
+split (default 0.6), or `--lg-blur` for frost in CSS pixels.
+Visible video lenses share frames from the original player, including paused
+seeks. Source marking, scrolling and scope changes update the surface in place.
 
 Set dimensions and radius with StyleX. Place a semantic control inside when the
 surface needs an action; do not add click handlers to a presentation div.

@@ -59,6 +59,60 @@ for (const engine of [chromium, webkit]) {
       ),
       "on",
     );
+    if (engine === webkit) {
+      const scene = page.getByTestId("backdrop-scene");
+      await scene.evaluate((node) => node.setAttribute("data-lenso-backdrop", ""));
+      await page.waitForFunction(
+        (lens) =>
+          lens.getAttribute("data-copy") === "rim" &&
+          getComputedStyle(lens).backdropFilter.includes("blur(3px)") &&
+          getComputedStyle(lens.firstElementChild).maskImage.includes("data:image/svg+xml"),
+        await inner.elementHandle(),
+      );
+      await inner.evaluate((node) => {
+        node.textContent = "Updated foreground";
+      });
+      await page.waitForFunction(
+        (node) =>
+          node.firstElementChild?.hasAttribute("inert") &&
+          node.lastChild?.textContent === "Updated foreground",
+        await inner.elementHandle(),
+      );
+      await scene.evaluate((node) => {
+        const canvas = document.createElement("canvas");
+        canvas.setAttribute("data-lenso-backdrop", "");
+        canvas.dataset.testid = "backdrop-canvas";
+        canvas.style.cssText = "position:absolute;inset:0;width:100%;height:100%";
+        node.replaceWith(canvas);
+      });
+      const canvas = page.getByTestId("backdrop-canvas");
+      for (const color of ["red", "lime"]) {
+        await canvas.evaluate((node, color) => {
+          const context = node.getContext("2d");
+          context.fillStyle = color;
+          context.fillRect(0, 0, node.width, node.height);
+        }, color);
+        await page.waitForFunction(
+          ({ lens, color }) => {
+            const copy = lens.previousElementSibling?.querySelector("canvas");
+            if (lens.getAttribute("data-copy") !== "" || !copy) return false;
+            const [r, g] = copy.getContext("2d").getImageData(20, 20, 1, 1).data;
+            return color === "red" ? r === 255 && g === 0 : r === 0 && g === 255;
+          },
+          { lens: await inner.elementHandle(), color },
+        );
+      }
+      await canvas.evaluate((node) => node.removeAttribute("data-lenso-backdrop"));
+      await page.waitForFunction(
+        (lens) =>
+          !lens.hasAttribute("data-copy") &&
+          getComputedStyle(lens).backdropFilter.includes("blur(3px)"),
+        await inner.elementHandle(),
+      );
+      console.log(
+        "webkit: late DOM mark, live center, canvas replacement, repaint and unmark passed",
+      );
+    }
     const changeScope = page.getByRole("button", { name: "Change scope" });
     await changeScope.click();
     await page.waitForFunction(

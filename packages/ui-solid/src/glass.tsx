@@ -78,5 +78,5 @@ export function Glass(props: GlassProps) {
     profile: "glass-small",
     elastic: () => Boolean(props.elastic),
   });
-  return <Surface {...omit(props, "ref")} ref={[ref, props.ref]} />;
+  return <Surface {...omit(props, "ref")} data-lenso-glass-surface="" ref={[ref, props.ref]} />;
 }

@@ -8,6 +8,16 @@ import { encodeImageData, encodeOpticalMap } from "./canvas.js";
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
+/** Width in local CSS pixels of the ordinary Glass bevel, shared by its map and output mask. */
+export function surfaceBezel(style: CSSStyleDeclaration, short: number) {
+  const depth = parseFloat(style.getPropertyValue("--lg-glass-depth"));
+  if (Number.isFinite(depth)) return (Math.min(1, Math.max(0, depth)) * short) / 2;
+  const ratio = parseFloat(style.getPropertyValue("--lg-edge-bezel-ratio"));
+  if (Number.isFinite(ratio)) return Math.max(0, short * ratio);
+  const width = parseFloat(style.getPropertyValue("--lg-bezel"));
+  return Number.isFinite(width) ? Math.max(0, width) : Math.min(36, short * 0.3);
+}
+
 export interface Shape {
   anchorEdge?: boolean;
   edgeStrength?: number;

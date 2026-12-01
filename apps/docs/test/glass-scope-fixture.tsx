@@ -10,7 +10,12 @@ function Fixture() {
       <Button onClick={() => setEnabled(!enabled)}>Change scope</Button>
       <Glass data-testid="outer-glass" style={{ width: 100, height: 80, borderRadius: 20 }} />
       <ThemeScope glassRefraction="on">
-        <Glass data-testid="inner-glass" style={{ width: 100, height: 80, borderRadius: 20 }} />
+        <div style={{ position: "relative", width: 120 }}>
+          <div data-testid="backdrop-scene" style={{ position: "absolute", inset: 0 }}>
+            Glass 01234
+          </div>
+          <Glass data-testid="inner-glass" style={{ width: 100, height: 80, borderRadius: 20 }} />
+        </div>
       </ThemeScope>
       <Switch aria-label="Playback">
         <Switch.Control>

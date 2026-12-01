@@ -8,7 +8,7 @@ export const glassStyles = stylex.create({
   root: {
     "--lg-material": "apple",
     "--apple-material-profile": "small",
-    "--lg-blur": "var(--lenso-glass-small-blur, 15.3px)",
+    "--lg-blur": "var(--lenso-glass-small-blur, 3px)",
     "--lg-saturation": "1",
     position: "relative",
     backgroundColor: "transparent",
@@ -23,7 +23,9 @@ export const glassStyles = stylex.create({
     backdropFilter: {
       default:
         "blur(var(--lg-blur, 15.3px)) var(--lenso-fusion-filter, var(--lg-filter, saturate(1))) opacity(calc(var(--lenso-glass-face-opacity, 1) * var(--lenso-fusion-opacity, 1)))",
-      ":is([data-copy])": "none",
+      ':is([data-copy]:not([data-copy="rim"]))': "none",
+      ':is([data-copy="rim"], [data-lenso-live-glass]:not([data-copy]))':
+        "blur(var(--lg-blur, 15.3px)) saturate(var(--lg-saturation, 1)) opacity(var(--lenso-glass-face-opacity, 1))",
       ":is([data-lenso-glass-opaque])": "none",
     },
     boxShadow:
@@ -73,6 +75,12 @@ export const glassStyles = stylex.create({
     // The overscanned filter input must not enlarge WebKit's document scroll bounds.
     overflow: "clip",
     willChange: "transform",
+  },
+  // Keep the browser's live backdrop in the middle. Only the displaced perimeter is replayed.
+  copyRim: {
+    maskRepeat: "no-repeat",
+    maskSize: "100% 100%",
+    zIndex: -1,
   },
   copySurface: { width: "100%", height: "100%" },
   copyViewport: { position: "absolute", overflow: "hidden", contain: "paint" },
