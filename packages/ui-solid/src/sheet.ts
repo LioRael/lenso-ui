@@ -1,5 +1,6 @@
+import { resolveSheetPhysics } from "@lenso/primitives/sheet/core";
 import { sheetStyles } from "@lenso/tokens/sheet";
-import { materialStyles, liquidMaterialStyles } from "@lenso/tokens/materials";
+import { materialStyles, liquidMaterialStyles, vibrantStyles } from "@lenso/tokens/materials";
 import { modalStyles } from "@lenso/tokens/modal";
 import {
   Drawer as SdkRoot,
@@ -11,10 +12,18 @@ import {
   DrawerClose as SdkClose,
   DrawerHandle as SdkHandle,
 } from "@ui-sdk/solid/drawer";
-import { createComponent, type ComponentProps } from "solid-js";
+import { createComponent, merge, type ComponentProps } from "solid-js";
 import { htmlPart, sdkPart, type StyledPart } from "./parts.js";
 
-export const SheetRoot = (props: ComponentProps<typeof SdkRoot>) => createComponent(SdkRoot, props);
+export const SheetRoot = (props: ComponentProps<typeof SdkRoot>) =>
+  createComponent(
+    SdkRoot,
+    merge({ expandOnScroll: false }, props, {
+      get physics() {
+        return resolveSheetPhysics(props.physics);
+      },
+    }),
+  );
 export const SheetTrigger: StyledPart<typeof SdkTrigger> = sdkPart(
   SdkTrigger,
   "sheet-trigger",
@@ -59,11 +68,25 @@ export const SheetClose: StyledPart<typeof SdkClose> = sdkPart(
 export const SheetHeader = htmlPart("div", "sheet-header", () => sheetStyles.header);
 export const SheetBody = htmlPart("div", "sheet-body", () => sheetStyles.body);
 export const SheetFooter = htmlPart("div", "sheet-footer", () => sheetStyles.footer);
-export const SheetHandle: StyledPart<typeof SdkHandle> = sdkPart(
+const Handle: StyledPart<typeof SdkHandle> = sdkPart(
   SdkHandle,
   "sheet-handle",
   () => sheetStyles.handle,
 );
+const HandleBar = htmlPart("span", "sheet-handle-bar", () => [
+  vibrantStyles.fill,
+  vibrantStyles.primaryFill,
+  sheetStyles.handleBar,
+]);
+export const SheetHandle: StyledPart<typeof SdkHandle> = (props) =>
+  createComponent(
+    Handle,
+    merge({ "aria-label": "Resize sheet" }, props, {
+      get children() {
+        return props.children ?? createComponent(HandleBar, {});
+      },
+    }),
+  );
 export const SheetSurface = htmlPart("div", "sheet-surface", () => [
   materialStyles.root,
   materialStyles.accessible,

@@ -23,7 +23,7 @@ export function Basic() {
       <Sheet.Trigger render={<Button />}>查看更改</Sheet.Trigger>
       <Sheet.Backdrop />
       <Sheet.Content>
-        <Sheet.Handle />
+        <Sheet.Handle aria-label="调整面板高度" />
         <Sheet.Header>
           <Sheet.Close aria-label="关闭" />
           <Sheet.Title>查看更改</Sheet.Title>
@@ -39,7 +39,9 @@ export function Basic() {
           />
         </Sheet.Header>
         <Sheet.Body>
-          <Sheet.Description>拖动顶部，在低位贴底、中位悬浮和完全展开之间切换。</Sheet.Description>
+          <Sheet.Description>
+            慢拖顶部再松手，面板会停靠到最近的高度。轻甩一下可以切换一档，也可以聚焦把手后按上下方向键。
+          </Sheet.Description>
         </Sheet.Body>
         <Sheet.Footer>
           <Sheet.Close render={<Button variant="prominent" />}>完成</Sheet.Close>

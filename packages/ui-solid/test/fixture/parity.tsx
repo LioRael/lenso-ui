@@ -5,6 +5,7 @@ import {
   CalendarYearPicker,
   DateField,
   DatePicker,
+  Sheet,
   Table,
   Tag,
   TagGroup,
@@ -34,6 +35,14 @@ export function Parity() {
   const toaster = createToaster();
   return (
     <>
+      <Sheet snapPoints={[0.5, 1]} defaultSnapPoint={0.5}>
+        <Sheet.Trigger>Open route sheet</Sheet.Trigger>
+        <Sheet.Content>
+          <Sheet.Handle aria-label="调整路线面板" />
+          <Sheet.Title>Route options</Sheet.Title>
+          <Sheet.Close>Finish route</Sheet.Close>
+        </Sheet.Content>
+      </Sheet>
       <ContextMenu compact>
         <ContextMenu.Trigger>File options</ContextMenu.Trigger>
         <ContextMenu.Content

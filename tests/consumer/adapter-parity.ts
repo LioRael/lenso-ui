@@ -1,6 +1,20 @@
 import assert from "node:assert/strict";
 import type { Page } from "playwright";
 export async function verifyAdapterParity(page: Page, closeLabel: string) {
+  const sheetTrigger = page.getByRole("button", { name: "Open route sheet" });
+  await sheetTrigger.click();
+  const sheet = page.getByRole("dialog", { name: "Route options" });
+  const handle = sheet.getByRole("button", { name: "调整路线面板" });
+  await handle.locator('[data-lenso-slot="sheet-handle-bar"]').waitFor();
+  assert.equal(await sheet.getAttribute("data-snap-point"), "0.5");
+  await handle.press("End");
+  await page.waitForFunction(
+    (element) => element?.getAttribute("data-snap-point") === "1",
+    await sheet.elementHandle(),
+  );
+  await sheet.getByRole("button", { name: "Finish route" }).click();
+  await sheet.waitFor({ state: "hidden" });
+
   await page.getByText("File options", { exact: true }).click({ button: "right" });
   await page.getByRole("menuitem", { name: "Quick action" }).waitFor();
   await page.getByRole("menuitem", { name: "More actions" }).click();

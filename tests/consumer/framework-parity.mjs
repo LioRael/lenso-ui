@@ -125,7 +125,9 @@ export async function checkFrameworkParity(page) {
   const floatingWidth = await page
     .locator(surface)
     .evaluate((node) => node.getBoundingClientRect().width);
-  await sheet.getByRole("button", { name: "Resize sheet" }).press("ArrowUp");
+  const handle = sheet.getByRole("button", { name: "调整路线面板" });
+  await handle.locator('[data-lenso-slot="sheet-handle-bar"]').waitFor();
+  await handle.press("ArrowUp");
   await inset("0px");
   assert(
     (await page.locator(surface).evaluate((node) => node.getBoundingClientRect().width)) >

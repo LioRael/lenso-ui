@@ -63,6 +63,7 @@
     "test:photos-export": "node test/photos-export.mjs",
     "test:photos-glass": "node test/photos-glass.mjs",
     "test:browser": "node test/start-browser.mjs",
+    "test:sheet-gestures": "node test/sheet-gestures.mjs",
     "test:presentation-panels": "node test/presentation-panels.mjs",
     "test:anchored-material": "node test/popover-material.mjs",
     "test:popover-material": "node test/popover-material.mjs",

@@ -507,6 +507,14 @@ sheet can move from the scroll edge. Keep horizontal scrollers and Slider/text
 editing gestures native. Do not layer a second pointer-capture or manual
 scroll-handoff implementation over Drawer.Viewport.
 
+The pointer driver uses a 4px drag threshold and estimates release speed over
+the last 100ms. At 0.4px/ms a short flick can advance to the adjacent detent.
+A slow release settles with near-critical damping. A fling carries more momentum,
+and dragging past full height stretches against the sheet size. Each binding
+accepts partial overrides through the native `physics` prop. The centered
+36 × 5px grabber has a 116 × 24px pointer target, leaving the header corners free.
+When the header is omitted, the grabber takes its own row above the content.
+
 Modal and side Drawer share the desktop Sheet content surface: primary in light
 appearance, secondary in dark appearance, 32px corners and the same panel shadow.
 Their shared constants live in `packages/tokens/src/shared/presentation.stylex.const.ts`.

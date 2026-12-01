@@ -12,6 +12,10 @@ export function workspaceAliases(root: string) {
       find: /^@lenso\/primitives\/list\/core$/,
       replacement: file("packages/primitives/src/list/list.ts"),
     },
+    {
+      find: /^@lenso\/primitives\/sheet\/core$/,
+      replacement: file("packages/primitives/src/sheet/index.ts"),
+    },
     ...["section-index", "swipe-actions"].flatMap((name) => [
       {
         find: new RegExp(`^@lenso/primitives/${name}/core$`),

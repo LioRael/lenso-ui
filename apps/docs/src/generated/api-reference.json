@@ -67118,7 +67118,7 @@
       "expandedType": "XStyle",
       "required": false,
       "description": "",
-      "source": { "path": "packages/ui/src/components/sheet/sheet.tsx", "line": 114 },
+      "source": { "path": "packages/ui/src/components/sheet/sheet.tsx", "line": 117 },
       "default": null
     },
     {
@@ -92739,7 +92739,7 @@
       "parts": [
         {
           "name": "SheetRoot",
-          "signature": "({ dim, expandOnScroll, snapPoints, edgeAttachedSnapPoints, ...props }: SheetRootProps): React.JSX.Element",
+          "signature": "({ dim, physics, expandOnScroll, snapPoints, edgeAttachedSnapPoints, ...props }: SheetRootProps): React.JSX.Element",
           "props": "SheetRootProps",
           "source": { "path": "packages/ui/src/components/sheet/sheet.tsx", "line": 35 },
           "native": ["@ui-sdk/react/drawer"],
@@ -92754,7 +92754,7 @@
           "name": "SheetTrigger",
           "signature": "(props: React.ComponentPropsWithRef<typeof DrawerTrigger>): React.JSX.Element",
           "props": "Omit<Omit<Omit<PartProps<\"button\", DialogTriggerState>, \"defaultValue\" | \"onChange\" | \"value\"> & Omit<DialogTriggerProps, \"controller\"> & { controller?: SdkDrawer.DrawerController<any, any>; }, \"ref\">, \"className\"> & { xstyle?: XStyle; \"data-lenso-slot\"?: unknown; } & Pick<Omit<PartProps<\"button\", DialogTriggerState>, \"defaultValue\" | \"onChange\" | \"value\"> & Omit<DialogTriggerProps, \"controller\"> & { controller?: SdkDrawer.DrawerController<any, any>; }, \"ref\">",
-          "source": { "path": "packages/ui/src/components/sheet/sheet.tsx", "line": 74 },
+          "source": { "path": "packages/ui/src/components/sheet/sheet.tsx", "line": 77 },
           "native": ["@ui-sdk/react/drawer"],
           "members": [],
           "states": {
@@ -92788,7 +92788,7 @@
           "name": "SheetBackdrop",
           "signature": "({ xstyle, style, ...props }: StyleXProps<Omit<React.ComponentProps<typeof SdkDrawer.DrawerBackdrop>, \"ref\">> & Pick<React.ComponentPropsWithRef<typeof SdkDrawer.DrawerBackdrop>, \"ref\">): React.JSX.Element",
           "props": "Omit<Omit<Omit<React.DetailedHTMLProps<React.HTMLAttributes<HTMLDivElement>, HTMLDivElement>, \"children\" | \"className\" | \"style\"> & { className?: string | ((state: SdkDrawer.DrawerBackdropState) => string | undefined) | undefined; style?: React.CSSProperties | ((state: SdkDrawer.DrawerBackdropState) => React.CSSProperties | undefined) | undefined; render?: RenderProp<SdkDrawer.DrawerBackdropState> | undefined; children?: ((state: SdkDrawer.DrawerBackdropState) => React.ReactNode) | React.ReactNode; }, \"ref\">, \"className\"> & { xstyle?: XStyle; \"data-lenso-slot\"?: unknown; } & Pick<Omit<React.DetailedHTMLProps<React.HTMLAttributes<HTMLDivElement>, HTMLDivElement>, \"children\" | \"className\" | \"style\"> & { className?: string | ((state: SdkDrawer.DrawerBackdropState) => string | undefined) | undefined; style?: React.CSSProperties | ((state: SdkDrawer.DrawerBackdropState) => React.CSSProperties | undefined) | undefined; render?: RenderProp<SdkDrawer.DrawerBackdropState> | undefined; children?: ((state: SdkDrawer.DrawerBackdropState) => React.ReactNode) | React.ReactNode; }, \"ref\">",
-          "source": { "path": "packages/ui/src/components/sheet/sheet.tsx", "line": 84 },
+          "source": { "path": "packages/ui/src/components/sheet/sheet.tsx", "line": 87 },
           "native": ["@ui-sdk/react/drawer"],
           "members": [],
           "states": {
@@ -92823,7 +92823,7 @@
           "name": "SheetContent",
           "signature": "({ ref, children, surfaceXstyle, xstyle, style, ...props }: StyleXProps<Omit<React.ComponentProps<typeof SdkDrawer.DrawerContent>, \"ref\">> & Pick<React.ComponentPropsWithRef<typeof SdkDrawer.DrawerContent>, \"ref\"> & {\n    surfaceXstyle?: XStyle;\n}): React.JSX.Element",
           "props": "Omit<Omit<Omit<React.DetailedHTMLProps<React.HTMLAttributes<HTMLDivElement>, HTMLDivElement>, \"children\" | \"className\" | \"style\"> & { className?: string | ((state: SdkDrawer.DrawerContentState<unknown>) => string | undefined) | undefined; style?: React.CSSProperties | ((state: SdkDrawer.DrawerContentState<unknown>) => React.CSSProperties | undefined) | undefined; render?: RenderProp<SdkDrawer.DrawerContentState<unknown>> | undefined; children?: ((state: SdkDrawer.DrawerContentState<unknown>) => React.ReactNode) | React.ReactNode; } & PortalProps & { initialFocus?: DialogInitialFocus; finalFocus?: DialogFinalFocus; keepMounted?: boolean; }, \"ref\">, \"className\"> & { xstyle?: XStyle; \"data-lenso-slot\"?: unknown; } & Pick<Omit<React.DetailedHTMLProps<React.HTMLAttributes<HTMLDivElement>, HTMLDivElement>, \"children\" | \"className\" | \"style\"> & { className?: string | ((state: SdkDrawer.DrawerContentState<unknown>) => string | undefined) | undefined; style?: React.CSSProperties | ((state: SdkDrawer.DrawerContentState<unknown>) => React.CSSProperties | undefined) | undefined; render?: RenderProp<SdkDrawer.DrawerContentState<unknown>> | undefined; children?: ((state: SdkDrawer.DrawerContentState<unknown>) => React.ReactNode) | React.ReactNode; } & PortalProps & { initialFocus?: DialogInitialFocus; finalFocus?: DialogFinalFocus; keepMounted?: boolean; }, \"ref\"> & { surfaceXstyle?: XStyle; }",
-          "source": { "path": "packages/ui/src/components/sheet/sheet.tsx", "line": 105 },
+          "source": { "path": "packages/ui/src/components/sheet/sheet.tsx", "line": 108 },
           "native": ["@ui-sdk/react/drawer"],
           "members": [],
           "states": {
@@ -92864,9 +92864,9 @@
         },
         {
           "name": "SheetHandle",
-          "signature": "({ xstyle, style, ...props }: StyleXProps<React.ComponentProps<typeof SdkDrawer.DrawerHandle>>): React.JSX.Element",
+          "signature": "({ children, xstyle, style, ...props }: StyleXProps<React.ComponentProps<typeof SdkDrawer.DrawerHandle>>): React.JSX.Element",
           "props": "StyleXProps<BaseSlotProps & ElementProps<\"button\", NoInfer<SdkDrawer.DrawerHandleState>, BaseSlotProps>>",
-          "source": { "path": "packages/ui/src/components/sheet/sheet.tsx", "line": 235 },
+          "source": { "path": "packages/ui/src/components/sheet/sheet.tsx", "line": 238 },
           "native": ["@ui-sdk/react/drawer"],
           "members": [],
           "states": {
@@ -92901,7 +92901,7 @@
           "name": "SheetHeader",
           "signature": "({ xstyle, style, ...props }: StyleXProps<React.ComponentPropsWithRef<\"div\">>): React.JSX.Element",
           "props": "StyleXProps<React.DetailedHTMLProps<React.HTMLAttributes<HTMLDivElement>, HTMLDivElement>>",
-          "source": { "path": "packages/ui/src/components/sheet/sheet.tsx", "line": 260 },
+          "source": { "path": "packages/ui/src/components/sheet/sheet.tsx", "line": 266 },
           "native": ["@ui-sdk/react/drawer"],
           "members": [],
           "states": {},
@@ -92929,7 +92929,7 @@
           "name": "SheetTitle",
           "signature": "({ xstyle, style, ...props }: StyleXProps<Omit<React.ComponentProps<typeof SdkDrawer.DrawerTitle>, \"ref\">> & Pick<React.ComponentPropsWithRef<typeof SdkDrawer.DrawerTitle>, \"ref\">): React.JSX.Element",
           "props": "Omit<Omit<BaseSlotProps & ElementProps<\"h2\", {}, BaseSlotProps>, \"ref\">, \"className\"> & { xstyle?: XStyle; \"data-lenso-slot\"?: unknown; } & Pick<BaseSlotProps & ElementProps<\"h2\", {}, BaseSlotProps>, \"ref\">",
-          "source": { "path": "packages/ui/src/components/sheet/sheet.tsx", "line": 277 },
+          "source": { "path": "packages/ui/src/components/sheet/sheet.tsx", "line": 283 },
           "native": ["@ui-sdk/react/drawer"],
           "members": [],
           "states": {},
@@ -92956,7 +92956,7 @@
           "name": "SheetDescription",
           "signature": "({ xstyle, style, ...props }: StyleXProps<Omit<React.ComponentProps<typeof SdkDrawer.DrawerDescription>, \"ref\">> & Pick<React.ComponentPropsWithRef<typeof SdkDrawer.DrawerDescription>, \"ref\">): React.JSX.Element",
           "props": "Omit<Omit<BaseSlotProps & ElementProps<\"p\", {}, BaseSlotProps>, \"ref\">, \"className\"> & { xstyle?: XStyle; \"data-lenso-slot\"?: unknown; } & Pick<BaseSlotProps & ElementProps<\"p\", {}, BaseSlotProps>, \"ref\">",
-          "source": { "path": "packages/ui/src/components/sheet/sheet.tsx", "line": 297 },
+          "source": { "path": "packages/ui/src/components/sheet/sheet.tsx", "line": 303 },
           "native": ["@ui-sdk/react/drawer"],
           "members": [],
           "states": {},
@@ -92986,7 +92986,7 @@
           "name": "SheetBody",
           "signature": "({ xstyle, style, ...props }: StyleXProps<React.ComponentPropsWithRef<\"div\">>): React.JSX.Element",
           "props": "StyleXProps<React.DetailedHTMLProps<React.HTMLAttributes<HTMLDivElement>, HTMLDivElement>>",
-          "source": { "path": "packages/ui/src/components/sheet/sheet.tsx", "line": 317 },
+          "source": { "path": "packages/ui/src/components/sheet/sheet.tsx", "line": 323 },
           "native": ["@ui-sdk/react/drawer"],
           "members": [],
           "states": {},
@@ -93014,7 +93014,7 @@
           "name": "SheetFooter",
           "signature": "({ xstyle, style, ...props }: StyleXProps<React.ComponentPropsWithRef<\"div\">>): React.JSX.Element",
           "props": "StyleXProps<React.DetailedHTMLProps<React.HTMLAttributes<HTMLDivElement>, HTMLDivElement>>",
-          "source": { "path": "packages/ui/src/components/sheet/sheet.tsx", "line": 332 },
+          "source": { "path": "packages/ui/src/components/sheet/sheet.tsx", "line": 338 },
           "native": ["@ui-sdk/react/drawer"],
           "members": [],
           "states": {},
@@ -93042,7 +93042,7 @@
           "name": "SheetClose",
           "signature": "({ children, render, xstyle, ...props }: React.ComponentPropsWithRef<typeof DrawerClose>): React.JSX.Element",
           "props": "Omit<Omit<NoInfer<{ value?: string; action?: (event: Event | undefined, details: import(\"@ui-sdk/core\").ActionDetails) => unknown; }> & BaseSlotProps & ElementProps<\"button\", NoInfer<DialogCloseState>, NoInfer<{ value?: string; action?: (event: Event | undefined, details: import(\"@ui-sdk/core\").ActionDetails) => unknown; }> & BaseSlotProps>, \"ref\">, \"className\"> & { xstyle?: XStyle; \"data-lenso-slot\"?: unknown; } & Pick<NoInfer<{ value?: string; action?: (event: Event | undefined, details: import(\"@ui-sdk/core\").ActionDetails) => unknown; }> & BaseSlotProps & ElementProps<\"button\", NoInfer<DialogCloseState>, NoInfer<{ value?: string; action?: (event: Event | undefined, details: import(\"@ui-sdk/core\").ActionDetails) => unknown; }> & BaseSlotProps>, \"ref\">",
-          "source": { "path": "packages/ui/src/components/sheet/sheet.tsx", "line": 349 },
+          "source": { "path": "packages/ui/src/components/sheet/sheet.tsx", "line": 355 },
           "native": ["@ui-sdk/react/drawer"],
           "members": [],
           "states": {
@@ -93074,9 +93074,9 @@
         },
         {
           "name": "Sheet",
-          "signature": "({ dim, expandOnScroll, snapPoints, edgeAttachedSnapPoints, ...props }: SheetRootProps): React.JSX.Element",
+          "signature": "({ dim, physics, expandOnScroll, snapPoints, edgeAttachedSnapPoints, ...props }: SheetRootProps): React.JSX.Element",
           "props": "SheetRootProps",
-          "source": { "path": "packages/ui/src/components/sheet/sheet.tsx", "line": 373 },
+          "source": { "path": "packages/ui/src/components/sheet/sheet.tsx", "line": 379 },
           "native": ["@ui-sdk/react/drawer"],
           "members": [
             "Root",

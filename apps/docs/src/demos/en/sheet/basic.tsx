@@ -40,8 +40,8 @@ export function Basic() {
         </Sheet.Header>
         <Sheet.Body>
           <Sheet.Description>
-            Drag the header between the attached low sheet, floating middle sheet, and full-height
-            sheet.
+            Drag the header slowly and release near a stop, or flick to move one stop. Focus the
+            handle and press an arrow key to change the height with a keyboard.
           </Sheet.Description>
         </Sheet.Body>
         <Sheet.Footer>

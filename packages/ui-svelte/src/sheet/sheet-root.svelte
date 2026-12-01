@@ -4,9 +4,11 @@
 
 <script lang="ts">
   import type { ComponentProps } from "svelte";
+  import { resolveSheetPhysics } from "@lenso/primitives/sheet/core";
   import { Drawer as Part } from "@ui-sdk/svelte/drawer";
 
-  let { open = $bindable(), snapPoint = $bindable(), ...rest }: Props = $props();
+  let { open = $bindable(), snapPoint = $bindable(), expandOnScroll = false, physics, ...rest }: Props = $props();
+  const motion = $derived(resolveSheetPhysics(physics));
 </script>
 
-<Part {...rest} bind:open bind:snapPoint />
+<Part {...rest} {expandOnScroll} physics={motion} bind:open bind:snapPoint />

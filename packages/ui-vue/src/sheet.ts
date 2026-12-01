@@ -1,6 +1,6 @@
 import { attachGlass } from "@lenso/glass";
 import { glassIsOpaque, observeGlassPreferences } from "@lenso/glass/fusion";
-import { trackSheetPresentation } from "@lenso/primitives/sheet/core";
+import { resolveSheetPhysics, trackSheetPresentation } from "@lenso/primitives/sheet/core";
 import { vibrantStyles, materialStyles, liquidMaterialStyles } from "@lenso/tokens/materials";
 import { modalStyles } from "@lenso/tokens/modal";
 import { sheetStyles } from "@lenso/tokens/sheet";
@@ -51,12 +51,14 @@ export const SheetRoot = defineComponent({
   inheritAttrs: false,
   props: {
     dim: { type: Boolean, default: true },
+    physics: Object as PropType<Parameters<typeof resolveSheetPhysics>[0]>,
     snapPoints: { type: Array as PropType<SnapPoint[]>, default: () => [0.525, 1] },
     edgeAttachedSnapPoints: Array as PropType<readonly SnapPoint[]>,
     expandOnScroll: Boolean,
   },
   setup(props, { attrs, slots }) {
     const parent = inject(SheetContext, defaultContext);
+    const motion = computed(() => resolveSheetPhysics(props.physics));
     const presentation = computed<Presentation | undefined>((previous) => {
       const attached = props.edgeAttachedSnapPoints;
       if (!attached) return undefined;
@@ -78,6 +80,7 @@ export const SheetRoot = defineComponent({
         SdkRoot,
         {
           ...attrs,
+          physics: motion.value,
           snapPoints: props.snapPoints,
           expandOnScroll: props.expandOnScroll,
           side: "bottom",
