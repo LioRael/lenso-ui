@@ -1,0 +1,19 @@
+apps/docs/test/start-browser.mjs
+  s_22a23ac556190c::t_223fe595b8cf1d 68-71,88-89,91-93,103-106,119,126,128-129,139-143,145,164,189,197-198,200-201,247-254
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "18a3e95a6d0ae8a49de52d1b723b98c2fadcf8ad",
+  "prompts": {},
+  "sessions": {
+    "s_22a23ac556190c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23116-8e2d-7940-abfe-92c5d4418559",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "LioRael <leo@lenso.dev>"
+    }
+  }
+}
