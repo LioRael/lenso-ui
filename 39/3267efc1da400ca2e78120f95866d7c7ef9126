@@ -1,0 +1,26 @@
+apps/docs/test/presentation-panels.mjs
+  s_22a23ac556190c::t_ec4122713d798b 21,74-77,148-151
+apps/docs/test/docs-drawer-motion.mjs
+  s_22a23ac556190c::t_b9314792893fea 21,26,29,33,38
+apps/docs/test/start-dev-isolation.mjs
+  s_22a23ac556190c::t_07e1f4b8152534 85-87
+apps/docs/test/sheet-gestures.mjs
+  s_22a23ac556190c::t_fe3d1df34f79cb 46-52,72,74,82
+  s_22a23ac556190c::t_23f0e6c47740af 44-45
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "393267efc1da400ca2e78120f95866d7c7ef9126",
+  "prompts": {},
+  "sessions": {
+    "s_22a23ac556190c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23116-8e2d-7940-abfe-92c5d4418559",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "LioRael <leo@lenso.dev>"
+    }
+  }
+}
