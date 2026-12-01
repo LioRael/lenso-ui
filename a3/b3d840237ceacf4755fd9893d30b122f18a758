@@ -1,0 +1,51 @@
+.changeset/scoped-glass-refraction.md
+  s_22a23ac556190c::t_68b1719c4a983a 1-9
+apps/docs/package.json
+  s_22a23ac556190c::t_c7084a46f90ce1 39
+apps/docs/src/components/glass-lab.tsx
+  s_22a23ac556190c::t_c57732d594f938 89,102-107,112-118
+apps/docs/test/glass-refraction-scope.mjs
+  s_22a23ac556190c::t_d2714679e56620 1-120
+apps/docs/test/glass-scope-fixture.tsx
+  s_22a23ac556190c::t_8b496a686301bd 1-31
+packages/glass/src/backdrop-paints.ts
+  s_22a23ac556190c::t_6d97ed00eebf1a 24
+packages/glass/src/control-lens.ts
+  s_22a23ac556190c::t_1bc103a994f9dc 6,1302,1305,1313,1349
+packages/glass/src/fusion-optics.ts
+  s_22a23ac556190c::t_ad781319e38385 6,69,88-89,92,176,280,330,348,529,638,651,710-719,747-753,757,764,784
+packages/glass/src/fusion.ts
+  s_22a23ac556190c::t_8bc6a771fc6621 1,121,157,172,178,291,293,318-322,325
+packages/glass/src/optical-fields.ts
+  s_22a23ac556190c::t_5f06ec025edaeb 94,98-99,162,197-202,263,296,305,315
+packages/glass/src/preferences.ts
+  s_22a23ac556190c::t_47e316c79c5c2b 22-25,80-83,146-147,166
+packages/glass/src/refraction.ts
+  s_22a23ac556190c::t_1c76e01a466f76 18-24,839,927,942-948,1014,1238-1240,1261-1264,1266,1270,1292-1297,1307,1313
+packages/ui-solid/src/providers.tsx
+  s_22a23ac556190c::t_a6862c75129eef 37,46,61-70
+packages/ui-svelte/src/providers/theme-scope.svelte
+  s_22a23ac556190c::t_0d206ffa4f9e72 8,21,41
+packages/ui-vue/src/providers.ts
+  s_22a23ac556190c::t_d2434121a1a528 50,56
+packages/ui/src/components/glass/API.md
+  s_22a23ac556190c::t_79afa477f90d08 31-37
+packages/ui/src/utils/theme-scope.tsx
+  s_22a23ac556190c::t_ad2f0edb06f26e 16-17,35,111
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a3b3d840237ceacf4755fd9893d30b122f18a758",
+  "prompts": {},
+  "sessions": {
+    "s_22a23ac556190c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23116-8e2d-7940-abfe-92c5d4418559",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "LioRael <leo@lenso.dev>"
+    }
+  }
+}
