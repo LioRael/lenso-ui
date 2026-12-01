@@ -1,0 +1,62 @@
+packages/ui/src/components/glass/glass.tsx
+  s_22a23ac556190c::t_63ed68599fc155 33
+packages/ui/src/components/glass/API.md
+  s_22a23ac556190c::t_e7e746ff653164 13-26
+packages/ui-svelte/src/glass/glass.svelte
+  s_22a23ac556190c::t_63ed68599fc155 31
+packages/glass/src/backdrop-canvas.ts
+  s_22a23ac556190c::t_950c9afae1020c 1-22,24-34
+  s_22a23ac556190c::t_e7e746ff653164 23
+packages/ui-vue/src/glass.ts
+  s_22a23ac556190c::t_63ed68599fc155 76
+.changeset/marked-glass-surfaces.md
+  s_22a23ac556190c::t_2f721dd4b0c0be 1-10
+packages/glass/src/optical-fields.ts
+  s_22a23ac556190c::t_25e6a1b0f2cddb 11-13,15-20
+  s_22a23ac556190c::t_e7e746ff653164 14
+packages/glass/src/refraction.ts
+  s_22a23ac556190c::t_e7e746ff653164 8-14,651-653,658-662,671-673,1163-1164,1186-1187,1189-1194,1200-1201,1214-1215,1256-1258
+  s_22a23ac556190c::t_25e6a1b0f2cddb 645,647,1076
+  s_22a23ac556190c::t_40cc08b5f631d3 22,1198-1199,1203,1233,1235-1237,1239,1243-1244,1246,1248-1253,1255,1271
+  s_22a23ac556190c::t_b74016a43312aa 1254
+  s_22a23ac556190c::t_9cc0759bb99b8a 1165,1272
+packages/glass/src/backdrop.ts
+  s_22a23ac556190c::t_40cc08b5f631d3 122-124,126,140-143,145-147,156,165,167-171,176-179,181-186,197-198,612,620
+  s_22a23ac556190c::t_e7e746ff653164 21-24,44,148-151,157-162,187-196,410-413,490-493,495-504,528-531,560,579-583,610-611
+  s_22a23ac556190c::t_25e6a1b0f2cddb 13,724
+  s_22a23ac556190c::t_75951110883de2 547,725-731,860-863
+  s_22a23ac556190c::t_950c9afae1020c 14,33-38,42-43,45-48,50-51,228,404,414,437,569-571,573,575-576,626,662,830,926
+  s_22a23ac556190c::t_67fb63b63e20ba 418,516,542-543,723,854-856,879,888
+  s_22a23ac556190c::t_9cc0759bb99b8a 199,464-474
+  s_22a23ac556190c::t_b74016a43312aa 87-88,93-99,107,110-117,125,127-139,144,152-155,163-164,166,172-175,180
+  s_22a23ac556190c::t_eb1798565ac2cf 200,417
+packages/tokens/src/components/glass/glass.styles.ts
+  s_22a23ac556190c::t_25e6a1b0f2cddb 11,26
+  s_22a23ac556190c::t_9cc0759bb99b8a 27,81-82
+  s_22a23ac556190c::t_67fb63b63e20ba 28,79-80,83
+  s_22a23ac556190c::t_6a05afe74b0cac 84
+packages/ui-solid/src/glass.tsx
+  s_22a23ac556190c::t_63ed68599fc155 81
+THIRD_PARTY_NOTICES.md
+  s_22a23ac556190c::t_6f3d0dae9b3843 28-31
+apps/docs/test/glass-refraction-scope.mjs
+  s_22a23ac556190c::t_73702e51e221f3 62-106
+apps/docs/test/glass-scope-fixture.tsx
+  s_22a23ac556190c::t_37fa2ec15e3bcf 13-18
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c94297934441fe2b525966b12cce85e72fb5f72c",
+  "prompts": {},
+  "sessions": {
+    "s_22a23ac556190c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23116-8e2d-7940-abfe-92c5d4418559",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "LioRael <leo@lenso.dev>"
+    }
+  }
+}
