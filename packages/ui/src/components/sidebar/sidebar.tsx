@@ -160,7 +160,7 @@ export function SidebarDisclosurePanel({
   style,
   ...props
 }: SidebarDisclosurePanelProps) {
-  const compiled = stylex.props(sidebarStyles.disclosurePanel, xstyle);
+  const compiled = stylex.props(sidebarStyles.disclosurePanelWithBody, xstyle);
   return (
     <Collapsible.CollapsiblePanel
       {...props}

@@ -19,8 +19,8 @@ corresponding glass control. `Tabs` switches associated panels; `TabBar` is
 navigation. Choose variants from each component's actual public API, not from a
 shared assumed variant table.
 
-Sidebar group headings use the secondary 15px/600 text role. Disclosure panels
-transition their native measured height over 250ms, clipping an unscaled,
+Sidebar group headings use the secondary 15px/600 text role. React disclosure
+panels animate a single intrinsic grid row over 250ms. The row clips an unscaled,
 bottom-aligned body beneath the stable heading while following groups reflow.
 The shared downward chevron points toward the inline end when collapsed and
 turns down when expanded, including RTL. Reduced motion settles immediately.

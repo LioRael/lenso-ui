@@ -91,6 +91,21 @@ export const sidebarStyles = stylex.create({
     transitionDuration: { default: "250ms", "@media (prefers-reduced-motion: reduce)": "0ms" },
     transitionTimingFunction: tokens.motionEaseSmooth,
   },
+  // A single body supplies intrinsic height and stays anchored at the bottom through reversals.
+  disclosurePanelWithBody: {
+    display: { default: "grid", ':is([hidden]:not([hidden="until-found"]))': "none" },
+    gridTemplateRows: {
+      default: "minmax(0, 1fr)",
+      ":is([data-starting-style], [data-ending-style])": "minmax(0, 0fr)",
+    },
+    gridTemplateColumns: "minmax(0, 1fr)",
+    alignItems: "end",
+    alignContent: "end",
+    overflow: "clip",
+    transitionProperty: "grid-template-rows",
+    transitionDuration: { default: "250ms", "@media (prefers-reduced-motion: reduce)": "0ms" },
+    transitionTimingFunction: tokens.motionEaseSmooth,
+  },
   disclosureBody: { flexShrink: 0, display: "flow-root" },
   indent: (level: number) => ({ paddingInlineStart: 16 + level * 20 }),
   icon: {
