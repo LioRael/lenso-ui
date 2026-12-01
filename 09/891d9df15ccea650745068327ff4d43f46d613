@@ -1,0 +1,33 @@
+packages/glass/src/backdrop.ts
+  s_22a23ac556190c::t_90ac02a57a7e04 13,120,274-282,285,292-293,296,302-303,324,424-447,476,512,671,762
+  s_22a23ac556190c::t_b0e86e07b96513 286,288-291
+packages/glass/src/backdrop-video.ts
+  s_22a23ac556190c::t_90ac02a57a7e04 1-4,6-41,44-46,50-66,68-72,74-90,92-95,97-116
+  s_22a23ac556190c::t_78c4d4c67fed5c 5,42-43,47-49,67,73,91,96
+.changeset/glass-video-backdrops.md
+  s_22a23ac556190c::t_3be0ce96d4b6f4 1-5
+apps/docs/package.json
+  s_22a23ac556190c::t_1ce14c603adcbb 25
+apps/docs/test/backdrop-video.mjs
+  s_22a23ac556190c::t_7c35d8c35c9808 1-162
+packages/glass/src/refraction.ts
+  s_22a23ac556190c::t_027107388c0c25 1164-1175,1207-1208
+packages/ui/src/components/glass/API.md
+  s_22a23ac556190c::t_8159bce6c685b3 13-18
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "09891d9df15ccea650745068327ff4d43f46d613",
+  "prompts": {},
+  "sessions": {
+    "s_22a23ac556190c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23116-8e2d-7940-abfe-92c5d4418559",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "LioRael <leo@lenso.dev>"
+    }
+  }
+}
