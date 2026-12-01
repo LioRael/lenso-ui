@@ -1,0 +1,53 @@
+.changeset/glisse-magnifier-optics.md
+  s_22a23ac556190c::t_dd184123534d89 1-11
+THIRD_PARTY_NOTICES.md
+  s_22a23ac556190c::t_e8c5f4f2a82f91 24-27
+apps/docs/package.json
+  s_22a23ac556190c::t_e26941389d9009 39
+apps/docs/scripts/docs-projection.ts
+  s_22a23ac556190c::t_9a1eb2744c078e 728-729
+apps/docs/src/components/glass-lab.tsx
+  s_22a23ac556190c::t_a14e1503ff3ca1 9,251
+apps/docs/src/components/glass-lens-lab.tsx
+  s_22a23ac556190c::t_960145ddcbc18c 1-108
+apps/docs/src/styles/glass-lab.stylex.ts
+  s_22a23ac556190c::t_90e1050b4cad28 34-35,114
+apps/docs/test/glass-lens-lab.mjs
+  s_22a23ac556190c::t_1459b08bb0304a 1-77
+packages/glass/src/core-optics.ts
+  s_22a23ac556190c::t_31ba2c40a375e5 30
+packages/glass/src/fusion-gpu.ts
+  s_22a23ac556190c::t_b73b62319f3bea 204
+packages/glass/src/motion/glass-motion.ts
+  s_22a23ac556190c::t_c856426d92dff5 93-115,117-123,127-152,173-176,185-186
+packages/glass/src/optical-fields.ts
+  s_22a23ac556190c::t_a61a454a403ed7 14-15,354
+packages/glass/src/refraction.ts
+  s_22a23ac556190c::t_9802443cf5cd42 633-635,639-645,648-651,653-654,1049-1056,1058-1068,1077,1132-1135
+packages/ui-solid/src/glass-magnifier.tsx
+  s_22a23ac556190c::t_5114091b55e2db 23
+packages/ui-svelte/src/glass-magnifier/glass-magnifier.svelte
+  s_22a23ac556190c::t_7c8f48a47776fa 24
+packages/ui-vue/src/glass-magnifier.ts
+  s_22a23ac556190c::t_686b62dbea8db1 32
+packages/ui/src/components/glass-magnifier/glass-magnifier.tsx
+  s_22a23ac556190c::t_22d081aa42e510 44
+packages/ui/src/components/glass/API.md
+  s_22a23ac556190c::t_38b3a2266924e3 21-25,27-30
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3908bf26f2c81eb72e6a042be62dcb80b578311d",
+  "prompts": {},
+  "sessions": {
+    "s_22a23ac556190c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23116-8e2d-7940-abfe-92c5d4418559",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "LioRael <leo@lenso.dev>"
+    }
+  }
+}
