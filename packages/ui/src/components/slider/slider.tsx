@@ -10,6 +10,7 @@ import {
   SliderThumb as SdkSliderThumb,
 } from "@ui-sdk/react/slider";
 import { slotRender } from "../../utils/sdk-render.js";
+import { knobMaterialStyles } from "@lenso/tokens/materials";
 import { KnobMaterial } from "../../utils/materials/knob.js";
 import { sliderStyles } from "@lenso/tokens/slider";
 import { useSliderThumbRef } from "../../utils/interaction/slider.js";
@@ -172,7 +173,11 @@ export function SliderThumb({
           <span
             aria-hidden="true"
             data-lenso-slot="slider-optical"
-            {...stylex.props(sliderStyles.optical, sliderStyles.knobMaterial)}
+            {...stylex.props(
+              sliderStyles.optical,
+              sliderStyles.knobMaterial,
+              knobMaterialStyles.trackThumb,
+            )}
           >
             <KnobMaterial kind="slider" controlEdge />
           </span>

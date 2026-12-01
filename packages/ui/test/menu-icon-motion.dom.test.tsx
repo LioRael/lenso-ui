@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { finishMenuPose } from "../src/utils/interaction/menu-shape.js";
 import { sampleIconMenu, iconMenuDurations } from "../src/utils/interaction/menu-icon-shape.js";
 import { createMenuTimeline } from "../src/utils/interaction/menu-timeline.js";
 
@@ -55,6 +56,29 @@ test("icon widens and travels diagonally through the captured native opening", (
   expect(middle.left + 240).toBeCloseTo(267, 5);
   const end = native(iconMenuDurations.opening);
   expect(end).toMatchObject({ width: 376, height: 220, left: 0, top: 0, corner: 48.8 });
+});
+
+test("the circular drop leans toward its source and the returning panel retains its ink", () => {
+  const panel = { width: 240, height: 142 };
+  const sample = (time: number, open: boolean, x: number, y: number, circular = true) => {
+    const trigger = { width: 40, height: 40, x, y };
+    return finishMenuPose(
+      sampleIconMenu(time, open, trigger, panel, 22),
+      open,
+      trigger,
+      panel,
+      circular,
+    );
+  };
+  const drop = sample(32, true, 200, 0);
+  expect(drop.width).toBeLessThan(40);
+  expect(drop.lean).toBeGreaterThan(8);
+  expect(sample(32, true, 0, 0).lean).toBe(-drop.lean);
+  expect(sample(32, true, 200, 102).lean).toBe(-drop.lean);
+  expect(sample(32, true, 200, 0, false).lean).toBe(0);
+  expect(sample(128, true, 200, 0).blur).toBeLessThan(1);
+  expect(sample(96, false, 200, 0).items).toBeGreaterThan(0.2);
+  expect(sample(299, false, 200, 0).items).toBe(0);
 });
 
 test("icon contracts into a circle and hands paint back with the small native rebound", () => {

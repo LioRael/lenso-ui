@@ -3,6 +3,12 @@ import * as stylex from "@stylexjs/stylex";
 // Local iOS 27 export: 10456:1593/1594 and 10456:2980/2981.
 // Optical maps stay at the pressed geometry; motion only composites them.
 export const knobMaterialStyles = stylex.create({
+  trackThumb: {
+    "--control-knob-face-fade": ".95",
+    "--control-knob-wash": "0",
+    // The fitted knob material paints the rim; this shadow only sets its elevation.
+    boxShadow: "0 6px 24px rgb(0 0 0 / .2)",
+  },
   content: {
     position: "absolute",
     inset: -24,
@@ -56,7 +62,7 @@ export const knobMaterialStyles = stylex.create({
       position: "absolute",
       inset: 0,
       borderRadius: "inherit",
-      backgroundColor: "rgb(255 255 255 / .09)",
+      backgroundColor: "rgb(255 255 255 / var(--control-knob-wash, .09))",
       pointerEvents: "none",
       opacity: { default: 1, ":is([data-material-filter])": 0 },
     },
@@ -95,7 +101,8 @@ export const knobMaterialStyles = stylex.create({
     pointerEvents: "none",
     backgroundColor: "white",
     opacity: {
-      default: "calc((var(--control-knob-face, 1) - .09) / .91)",
+      default:
+        "calc(1 - (1 - var(--control-knob-face, 1)) / .91 * var(--control-knob-face-fade, 1))",
       "@media (forced-colors: active), (prefers-reduced-transparency: reduce)": 1,
     },
   },

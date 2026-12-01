@@ -29,6 +29,34 @@ The ordinary Glass bevel and dispersion defaults adapt
 [Glisse glass refraction](https://github.com/0kzh/glisse/blob/a692109f74b993beedf9168ed447d4084237d1dd/src/internal/refraction.ts)
 under the same MIT notice.
 
+The circular Menu's peak lean and narrowing are informed by the
+[Glisse Menu](https://github.com/0kzh/glisse/blob/a692109f74b993beedf9168ed447d4084237d1dd/src/menu.tsx#L139-L173)
+under the same MIT notice.
+
+The React ComboBox result scale and text focus adapt the
+[Glisse Combobox](https://github.com/0kzh/glisse/blob/a692109f74b993beedf9168ed447d4084237d1dd/src/combobox.tsx#L63-L74)
+spring. The progress bar sweep timing and travel adapt the
+[Glisse stylesheet](https://github.com/0kzh/glisse/blob/a692109f74b993beedf9168ed447d4084237d1dd/src/styles.css#L3846-L3888)
+under the same MIT notice.
+
+The Sheet and Sidebar content filters, opacity ramp and WebKit blur bands adapt
+[Glisse ScrollEdges](https://github.com/0kzh/glisse/blob/a692109f74b993beedf9168ed447d4084237d1dd/src/internal/scroll.tsx)
+and its [scroll styles](https://github.com/0kzh/glisse/blob/a692109f74b993beedf9168ed447d4084237d1dd/src/styles.css#L2389-L2469)
+under the same MIT notice.
+
+The inline Sidebar opening and closing timings adapt the
+[Glisse Sidebar stylesheet](https://github.com/0kzh/glisse/blob/a692109f74b993beedf9168ed447d4084237d1dd/src/styles.css#L2561-L2562)
+under the same MIT notice.
+
+The AlertDialog scale and opacity curves sample the opening and closing springs in
+[Glisse Dialog](https://github.com/0kzh/glisse/blob/a692109f74b993beedf9168ed447d4084237d1dd/src/dialog.tsx#L83-L119)
+under the same MIT notice.
+
+The outer thumb shadow, lift interpolation and track lens controls adapt the
+[Glisse Switch](https://github.com/0kzh/glisse/blob/a692109f74b993beedf9168ed447d4084237d1dd/src/switch.tsx)
+and [Glisse Slider](https://github.com/0kzh/glisse/blob/a692109f74b993beedf9168ed447d4084237d1dd/src/slider.tsx)
+under the same MIT notice.
+
 The TabBar label lens and spring adapt
 [Glisse selection motion](https://github.com/0kzh/glisse/blob/a692109f74b993beedf9168ed447d4084237d1dd/src/internal/segments.tsx)
 under the same MIT notice.

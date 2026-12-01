@@ -245,8 +245,8 @@ const descriptions: Record<string, [string, string]> = {
     "复用 Sheet 的分享面板，包含目标横列和分组操作。",
   ],
   sidebar: [
-    "Sectioned application navigation with current-page links and collapsible groups.",
-    "具有当前页面链接和可折叠分组的应用导航。",
+    "Sectioned navigation with current-page links and collapsible groups. Sidebar.Layout opens it in a drawer below a configurable container width (768px by default).",
+    "支持当前页面链接和可折叠分组的导航。容器宽度低于断点时，Sidebar.Layout 将导航放入抽屉；默认断点为 768px。",
   ],
   "refresh-control": [
     "Pull-to-refresh with an explicit refresh action and asynchronous feedback.",

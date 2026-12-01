@@ -11,6 +11,7 @@ import { createContext, useContext, type ComponentPropsWithRef } from "react";
 import { mergeStyle, type StyleXProps } from "../../utils/styled.js";
 import type * as React from "react";
 import * as stylex from "@stylexjs/stylex";
+import { knobMaterialStyles } from "@lenso/tokens/materials";
 import { KnobMaterial } from "../../utils/materials/knob.js";
 import { useSwitchRef } from "../../utils/interaction/switch.js";
 
@@ -103,7 +104,7 @@ function Thumb({
     ref?: React.ComponentPropsWithRef<typeof SdkSwitchThumb>["ref"];
   }
 > & { "data-lenso-slot"?: unknown }) {
-  const compiled = stylex.props(switchStyles.thumb, xstyle);
+  const compiled = stylex.props(switchStyles.thumb, knobMaterialStyles.trackThumb, xstyle);
   return (
     <SdkSwitchThumb
       {...props}

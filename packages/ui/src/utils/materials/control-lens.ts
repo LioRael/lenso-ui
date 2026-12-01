@@ -1,12 +1,26 @@
 // Copyright (c) 2026 Kelvin Zhang. SPDX-License-Identifier: MIT.
-// Glisse 0.5.0 optical profiles, attached to Lenso's existing control motion.
+// Glisse track lens profiles, attached to Lenso's existing control motion.
 import { createControlLens, type ControlLens, type ControlLensOptions } from "@lenso/glass";
 import { knobMaterialStyles } from "@lenso/tokens/materials";
 import * as stylex from "@stylexjs/stylex";
 
 const profiles = {
-  switch: { strength: 0.45, dispersion: 1, depth: 2, dome: 6, splay: 0.4 },
-  slider: { strength: 0.75, dispersion: 0.65, depth: 2, dome: 5, splay: 0.5 },
+  switch: {
+    strength: 0.45,
+    strengthProperty: "--lg-switch-bend",
+    dispersion: 1,
+    depth: 2,
+    dome: 6,
+    splay: 0.4,
+  },
+  slider: {
+    strength: 0.75,
+    strengthProperty: "--lg-slider-bend",
+    dispersion: 0.65,
+    depth: 2,
+    dome: 5,
+    splay: 0.5,
+  },
 } satisfies Record<string, ControlLensOptions>;
 
 export { createLabelRefraction } from "@lenso/glass/motion";
@@ -91,21 +105,24 @@ export function createKnobRefraction(
       syncPaint();
     };
     const paint = (amount: number) => {
-      const vertical = source.getAttribute("data-orientation") === "vertical";
-      const cross = (8 / 6) * (0.6 + 0.4 * amount);
-      const w = kind === "switch" ? width * (0.85 + 0.1 * amount) : width * (vertical ? cross : 1);
-      const h =
-        kind === "switch"
-          ? height * 0.75 * (0.525 + 0.45 * amount)
-          : height * (vertical ? 1 : cross);
+      let w = `${width}px`;
+      let h = `${height}px`;
+      if (kind === "switch") {
+        w = `${width * (0.85 + 0.1 * amount)}px`;
+        h = `${height * 0.75 * (0.525 + 0.45 * amount)}px`;
+      } else {
+        const line = `calc(var(--lg-slider-line, 8px) * ${0.6 + 0.4 * amount})`;
+        if (source.getAttribute("data-orientation") === "vertical") w = line;
+        else h = line;
+      }
       Object.assign(track.style, {
         position: "absolute",
-        inset: `${24 + y + (height - h) / 2}px auto auto ${24 + x + (width - w) / 2}px`,
-        transform: "none",
+        inset: `${24 + y + height / 2}px auto auto ${24 + x + width / 2}px`,
+        transform: "translate(-50%, -50%)",
         margin: "0",
         maxWidth: "none",
-        width: `${w}px`,
-        height: `${h}px`,
+        width: w,
+        height: h,
         borderRadius: "999px",
       });
     };
@@ -181,6 +198,7 @@ export function createKnobRefraction(
       ...profiles[kind],
       paintsLight: true,
       pill: true,
+      sourceOverlap: 1,
       onActiveChange(enabled) {
         active = enabled;
         surface.lenses.set(lens, active ? amount : 0);

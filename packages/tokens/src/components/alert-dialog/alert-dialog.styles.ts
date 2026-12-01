@@ -16,6 +16,13 @@ export const alertDialogIconStyles = stylex.create({
   danger: { backgroundColor: tokens.controlStatusErrorSoftFill, color: tokens.statusErrorText },
 });
 
+// Sampled Glisse Dialog springs, 520/42 on entry and 900/60 on exit.
+const enter =
+  "linear(0, 0.079, 0.24, 0.415, 0.571, 0.698, 0.795, 0.865, 0.914, 0.947, 0.968, 0.982, 0.991, 0.995, 0.998, 1, 1)";
+const enterFace = "linear(0, 0.038, 0.131, 0.258, 0.4, 0.548, 0.692, 0.828, 0.952, 1)";
+const exit = "linear(0, 0.122, 0.337, 0.537, 0.692, 0.801, 0.874, 0.922, 0.952, 0.971, 1)";
+const exitFace = "linear(0, 0, 0, 0.229, 0.486, 0.668, 0.791, 0.87, 0.92, 0.952, 1)";
+
 // Alert geometry from current Fill Variable symbols; motion is a Web adaptation.
 export const alertDialogStyles = stylex.create({
   backdrop: {
@@ -25,7 +32,12 @@ export const alertDialogStyles = stylex.create({
     backgroundColor: "rgb(0 0 0 / .23)",
     opacity: { default: 1, ":is([data-starting-style],[data-ending-style])": 0 },
     transitionProperty: "opacity",
-    transitionDuration: { default: "260ms", "@media (prefers-reduced-motion: reduce)": "0ms" },
+    transitionDuration: {
+      default: "320ms",
+      ":is([data-ending-style])": "200ms",
+      "@media (prefers-reduced-motion: reduce)": "0ms",
+    },
+    transitionTimingFunction: { default: enter, ":is([data-ending-style])": exit },
   },
   undimmed: { backgroundColor: "transparent" },
   viewport: {
@@ -77,18 +89,18 @@ export const alertDialogStyles = stylex.create({
     transformOrigin: "center",
     transform: {
       default: "scale(1)",
-      ":is([data-starting-style],[data-ending-style])": "scale(.96)",
+      ":is([data-starting-style],[data-ending-style])": "scale(.92)",
     },
     opacity: { default: 1, ":is([data-starting-style],[data-ending-style])": 0 },
     transitionProperty: "transform, opacity",
     transitionDuration: {
-      default: "300ms",
-      ":is([data-ending-style])": "260ms",
+      default: "320ms, 90ms",
+      ":is([data-ending-style])": "200ms",
       "@media (prefers-reduced-motion: reduce)": "0ms",
     },
     transitionTimingFunction: {
-      default: `${tokens.motionEaseOutQuart}, ease-out`,
-      ":is([data-ending-style])": "cubic-bezier(.4, 0, .2, 1), cubic-bezier(.4, 0, .6, 1)",
+      default: `${enter}, ${enterFace}`,
+      ":is([data-ending-style])": `${exit}, ${exitFace}`,
     },
   },
   scroller: {

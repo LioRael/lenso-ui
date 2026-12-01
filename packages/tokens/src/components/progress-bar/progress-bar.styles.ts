@@ -3,7 +3,11 @@ import * as stylex from "@stylexjs/stylex";
 import { tokens } from "../../tokens.stylex.const.js";
 const indeterminate = stylex.keyframes({
   "0%": { transform: "translateX(-100%)" },
-  "100%": { transform: "translateX(350%)" },
+  "100%": { transform: "translateX(250%)" },
+});
+const indeterminateRtl = stylex.keyframes({
+  "0%": { transform: "translateX(100%)" },
+  "100%": { transform: "translateX(-250%)" },
 });
 export const progressBarStyles = stylex.create({
   root: {
@@ -56,14 +60,18 @@ export const progressBarStyles = stylex.create({
     borderRadius: 100,
     backgroundColor: "var(--progress-bar-fill)",
     transitionProperty: { default: "width", "@media (prefers-reduced-motion: reduce)": "none" },
-    transitionDuration: "300ms",
+    transitionDuration: "200ms",
     transitionTimingFunction: tokens.motionEaseOut,
   },
   indeterminate: {
     width: "40%",
-    animationName: { default: indeterminate, "@media (prefers-reduced-motion: reduce)": "none" },
-    animationDuration: "1.5s",
-    animationTimingFunction: "cubic-bezier(0.65, 0, 0.35, 1)",
+    animationName: {
+      default: indeterminate,
+      ":dir(rtl)": indeterminateRtl,
+      "@media (prefers-reduced-motion: reduce)": { default: "none", ":dir(rtl)": "none" },
+    },
+    animationDuration: "1.4s",
+    animationTimingFunction: "ease-in-out",
     animationIterationCount: "infinite",
   },
 });

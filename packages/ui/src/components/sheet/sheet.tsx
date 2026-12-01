@@ -1,4 +1,7 @@
 "use client";
+import { bindScrollBars } from "@lenso/glass";
+import { scrollBarStyles } from "@lenso/tokens/materials";
+import { useBindRef } from "../../utils/interaction/ref.js";
 
 import * as React from "react";
 import * as stylex from "@stylexjs/stylex";
@@ -320,15 +323,19 @@ export function SheetDescription({
     />
   );
 }
+const bindBodyEdges = (element: HTMLElement) => bindScrollBars(element, "sheet");
 export function SheetBody({
+  ref,
   xstyle,
   style,
   ...props
 }: StyleXProps<React.ComponentPropsWithRef<"div">>) {
-  const compiled = stylex.props(s.body, xstyle);
+  const scrollRef = useBindRef(ref, bindBodyEdges);
+  const compiled = stylex.props(s.body, scrollBarStyles.body, xstyle);
   return (
     <div
       {...props}
+      ref={scrollRef}
       {...compiled}
       style={{ ...compiled.style, ...style }}
       data-lenso-slot={(props as { "data-lenso-slot"?: string })["data-lenso-slot"] ?? "sheet-body"}

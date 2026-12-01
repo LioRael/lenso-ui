@@ -168,7 +168,7 @@ export const sheetStyles = stylex.create({
     order: -2,
     top: 0,
     insetInline: 0,
-    zIndex: 1,
+    zIndex: 2,
     marginInline: "auto",
     width: 116,
     maxWidth: "100%",
@@ -190,6 +190,7 @@ export const sheetStyles = stylex.create({
     borderRadius: 100,
   },
   header: {
+    zIndex: 1,
     position: "relative",
     display: "flex",
     alignItems: "center",
@@ -219,6 +220,10 @@ export const sheetStyles = stylex.create({
     height: 44,
   },
   body: {
+    ":is([data-scroll-bars])": {
+      paddingBlockStart: "calc(var(--bar-top-inset) + 16px)",
+      paddingBlockEnd: "calc(var(--bar-bottom-inset) + max(32px, env(safe-area-inset-bottom)))",
+    },
     minHeight: 0,
     flexGrow: 1,
     overflowY: "auto",
@@ -227,6 +232,8 @@ export const sheetStyles = stylex.create({
     color: tokens.labelPrimary,
   },
   footer: {
+    position: "relative",
+    zIndex: 1,
     flexShrink: 0,
     padding: "12px 20px max(12px, env(safe-area-inset-bottom))",
   },

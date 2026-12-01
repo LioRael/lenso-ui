@@ -108,9 +108,10 @@ try {
           await page
             .locator('[data-lenso-slot="menu-popup"][aria-label="Advanced"]')
             .waitFor({ state: "hidden" });
-          if (width === 390)
+          if (width === 390) {
+            assert.equal(await child.getAttribute("data-open"), "");
             await child.locator('[data-lenso-slot="menu-submenu-heading"]').click();
-          else await page.keyboard.press("Escape");
+          } else await page.keyboard.press("Escape");
           await child.waitFor({ state: "hidden" });
           await page.keyboard.press("Escape");
           await popup.waitFor({ state: "hidden" });
@@ -216,7 +217,37 @@ try {
             const panel = page.locator(`[data-lenso-slot="${slot}"]`);
             await panel.waitFor();
             await page.waitForTimeout(300);
-            assert.match(await panel.evaluate((e) => getComputedStyle(e).backdropFilter), /blur/);
+            const lens = panel.locator(":scope > [data-material-lens]");
+            assert.ok(
+              await lens.evaluate((node) => {
+                const id = node.getAttribute("data-material-paints");
+                const popup = node.parentElement;
+                const paints = id
+                  ? document.querySelector(`[data-material-local-paints="${CSS.escape(id)}"]`)
+                  : (popup.querySelector(":scope > [data-material-live-paints]") ??
+                    (popup.previousElementSibling?.hasAttribute("data-material-live-paints")
+                      ? popup.previousElementSibling
+                      : null));
+                return [node, ...(paints ? paints.children : [])].some((paint) => {
+                  const style = getComputedStyle(paint);
+                  return style.display !== "none" && style.backdropFilter.includes("blur(");
+                });
+              }),
+              "The popup's material must supply a visible backdrop blur",
+            );
+            if (slot === "combo-box-popover") {
+              assert.ok(
+                await panel.evaluate((node) => {
+                  const [x, y] = getComputedStyle(node).transformOrigin.split(" ").map(parseFloat);
+                  const atTop = node.getAttribute("data-side") === "top";
+                  return (
+                    Math.abs(x - node.offsetWidth / 2) < 1 &&
+                    Math.abs(y - (atTop ? node.offsetHeight : 0)) < 1
+                  );
+                }),
+                "Results should unfold from the center of the edge touching the field",
+              );
+            }
             await page.keyboard.press("Escape");
             await panel.waitFor({ state: "hidden" });
           }

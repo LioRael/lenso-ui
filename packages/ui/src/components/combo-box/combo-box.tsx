@@ -17,6 +17,7 @@ import {
   useState,
   type ComponentPropsWithRef,
 } from "react";
+import { useComboBoxPlacement } from "../../utils/interaction/combobox-placement.js";
 import { assignRef } from "../../utils/interaction/ref.js";
 import { glassStyles } from "@lenso/tokens/glass";
 import { inputGroupMaterialStyles } from "@lenso/tokens/input-group";
@@ -177,14 +178,18 @@ export function ComboBoxContent({
   xstyle,
   style,
   sideOffset = 8,
+  side,
+  ref,
   ...props
 }: StyleXProps<React.ComponentProps<typeof Sdk.ComboboxContent>>) {
   const anchor = useContext(AnchorContext)?.element;
+  const [popupRef, preferredSide] = useComboBoxPlacement(ref, side, props.collisionPadding ?? 8);
   const compiled = stylex.props(
     materialStyles.root,
     materialStyles.accessible,
     comboBoxSharedStyles.positioner,
     comboBoxSharedStyles.popover,
+    comboBoxStyles.popupMotion,
     xstyle,
   );
   return (
@@ -192,6 +197,8 @@ export function ComboBoxContent({
       anchor={anchor}
       {...props}
       {...compiled}
+      ref={popupRef}
+      side={preferredSide}
       sideOffset={sideOffset}
       style={mergeStyle(compiled.style, style)}
       render={slotRender("div", props["data-lenso-slot"] ?? "combo-box-popover", props.render)}
@@ -212,7 +219,7 @@ export function ComboBoxList({
   "data-lenso-slot": slot,
   ...props
 }: StyleXProps<React.ComponentProps<typeof Sdk.ComboboxList>> & { "data-lenso-slot"?: unknown }) {
-  const compiled = stylex.props(comboBoxSharedStyles.list, xstyle);
+  const compiled = stylex.props(comboBoxSharedStyles.list, comboBoxStyles.resultsMotion, xstyle);
   return (
     <Sdk.ComboboxList
       {...props}

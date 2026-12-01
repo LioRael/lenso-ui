@@ -7,7 +7,7 @@ import { presentMenuFeedback } from "./menu-feedback.js";
 import { afterMenuPlacement } from "./menu-placement.js";
 import { holdPopupExit, finishPopupExit, cancelPopupExit } from "./popup-exit.js";
 import { assignRef } from "./ref.js";
-import { sampleMenu, type MenuPose } from "./menu-shape.js";
+import { finishMenuPose, sampleMenu, type MenuPose } from "./menu-shape.js";
 import { createMenuTimeline } from "./menu-timeline.js";
 import { iconMenuDurations, sampleIconMenu } from "./menu-icon-shape.js";
 
@@ -70,6 +70,7 @@ function present(
       iconOnly &&
       Math.abs(source.width - source.height) <= 1 &&
       !trigger.querySelector('button, [role="button"]'));
+  const circular = iconMenu && morph && !joined && !stableSource;
   if (iconMenu) card.setAttribute("data-menu-motion", morph ? "icon" : "anchored");
   const to = { width: card.offsetWidth, height: card.offsetHeight };
   const start = { x: source.x - target.x, y: source.y - target.y };
@@ -185,9 +186,14 @@ function present(
     const local = (edge: number, centre: number, shift = 0) =>
       centre + (edge - centre - shift) / scale;
     surface.toggleAttribute("data-material-hidden", leaving && liquid?.opacity === 0);
+    const lean = liquid?.lean ?? 0;
+    const rotate = lean ? ` rotate(${lean}deg)` : "";
+    const surfaceTurn = lean
+      ? ` translate(${width / 2}px, ${height / 2}px)${rotate} translate(${-width / 2}px, ${-height / 2}px)`
+      : "";
     surface.style.transform = settled
       ? ""
-      : `translate(${left}px, ${top}px) scale(${width / to.width}, ${height / to.height})`;
+      : `translate(${left}px, ${top}px)${surfaceTurn} scale(${width / to.width}, ${height / to.height})`;
     const corner = liquid?.corner ?? Math.min(radius, width / 2, height / 2);
     const rx = `${(corner * to.width) / width}px`,
       ry = `${(corner * to.height) / height}px`;
@@ -218,13 +224,18 @@ function present(
       : (liquid?.glyph ?? (family === "select" && t === 0 ? 0 : 1 - clamp(t / 0.45)));
     writeStyle(glyph, "opacity", String(face));
     // Return the unscaled selected label with its glass rather than above it.
-    const glyphX = leaving ? left + (width - from.width) / 2 : start.x;
-    const glyphY = leaving ? top + (height - from.height) / 2 : start.y;
+    const glyphX = leaving || circular ? left + (width - from.width) / 2 : start.x;
+    const glyphY = leaving || circular ? top + (height - from.height) / 2 : start.y;
     if (face > 0) {
-      glyph.style.transform =
-        family === "select" && leaving
-          ? `translate(${glyphX}px, ${glyphY}px)`
-          : `translate(${glyphX}px, ${glyphY}px) scale(${from.width / glyphBox.width}, ${from.height / glyphBox.height})`;
+      if (circular) {
+        glyph.style.transformOrigin = "center";
+        glyph.style.transform = `translate(${glyphX}px, ${glyphY}px)${rotate} scale(${width / glyphBox.width})`;
+      } else {
+        glyph.style.transform =
+          family === "select" && leaving
+            ? `translate(${glyphX}px, ${glyphY}px)`
+            : `translate(${glyphX}px, ${glyphY}px) scale(${from.width / glyphBox.width}, ${from.height / glyphBox.height})`;
+      }
       writeStyle(glyph, "filter", `blur(${4 * (1 - face)}px)`);
     }
     const items = liquid?.items ?? (leaving ? clamp((t - 0.55) / 0.45) : clamp((t - 0.15) / 0.6));
@@ -232,7 +243,7 @@ function present(
     content.style.transform = settled
       ? ""
       : family === "menu" || !morph
-        ? `translate(${shiftX}px, ${shiftY}px) scale(${scale})`
+        ? `translate(${shiftX}px, ${shiftY}px)${rotate} scale(${scale})`
         : `scale(${scale})`;
     writeStyle(
       content,
@@ -252,15 +263,18 @@ function present(
   };
   const shape = createMenuTimeline(
     (time, open) => {
-      if (iconMenu) return sampleIconMenu(time, open, { ...from, ...start }, to, radius);
-      return sampleMenu(
-        time,
-        open,
-        { ...from, ...start },
-        to,
-        radius,
-        iconOnly || family === "select" || stableSource,
-      );
+      const source = { ...from, ...start };
+      const pose = iconMenu
+        ? sampleIconMenu(time, open, source, to, radius)
+        : sampleMenu(
+            time,
+            open,
+            source,
+            to,
+            radius,
+            iconOnly || family === "select" || stableSource,
+          );
+      return family === "menu" ? finishMenuPose(pose, open, source, to, circular) : pose;
     },
     (pose, finished, open) => {
       leaving = !open;

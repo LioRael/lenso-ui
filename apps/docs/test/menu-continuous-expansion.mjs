@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { openMenuFixture } from "./menu-fixture-page.mjs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { chromium, webkit } from "playwright";
 const base = process.env.DOCS_URL ?? "http://127.0.0.1:4337";
@@ -16,15 +17,10 @@ for (const [engine, type] of [
       const page = await browser.newPage({ viewport: { width, height: 1000 } });
       const errors = [];
       page.on("pageerror", (e) => errors.push(e.message));
-      await page.goto(`${base}/cn/docs/react/components/menu`, { waitUntil: "domcontentloaded" });
-      await page.getByRole("button", { name: "Actions", exact: true }).waitFor();
+      await openMenuFixture(page, base);
       await page.evaluate(async () => {
         const { mount } = await import("/test/menu-curves-fixture.tsx");
-        for (const child of document.body.children)
-          if (child instanceof HTMLElement) child.hidden = true;
-        const host = document.createElement("div");
-        document.body.append(host);
-        mount(host);
+        mount(document.querySelector("#fixture"));
       });
       await page.locator('[data-motion-case="text"] button[aria-label="Menu"]').waitFor();
       await page.waitForTimeout(700);

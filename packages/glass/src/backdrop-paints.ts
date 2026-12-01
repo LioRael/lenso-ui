@@ -310,7 +310,7 @@ function createMaterialBackdrop(
         parent && parentBox
           ? (box.top - parentBox.top) / sy + parent.scrollTop - parent.clientTop
           : box.top + (fixed && !anchored ? 0 : window.scrollY);
-      const transform = `translate(${x}px, ${y}px) scale(${box.width / sx / (size.width || 1)}, ${box.height / sy / (size.height || 1)})`;
+      const transform = reads.paintTransform(element, x, y, box.width / sx, box.height / sy);
       const blur = preferred?.blur ?? value(liquid ? "--lg-blur" : "--material-blur");
       let opacity =
         Number(rootStyle.opacity) * (liquid && foreground !== element ? Number(style.opacity) : 1);

@@ -179,7 +179,16 @@ Slider, Tabs and TabBar. Call `move(pixels)` and `lift(held)` from the control's
 own position and gesture handling. Tabs and TabBar read `lift` and `stretch`
 in `onPaint` to draw their lens geometry. With a `property` prefix, the behavior
 also writes the knob's `-lift-x`, `-lift-y` and `-face` CSS variables and removes
-them on `destroy()`. Selection, input handling and optics stay with the control.
+them on `destroy()`. A `scale: [rest, held]` pair sets the uniform knob scale
+before velocity stretch. Selection, input handling and optics stay with the control.
+
+React Switch and Slider keep a 5% white face over the track lens while held.
+Their original track extends 1px beneath the rim so the two antialiased edges
+meet cleanly while the thumb moves.
+Set `--lg-switch-bend` (default 0.45) or `--lg-slider-bend` (default 0.75)
+on the control to tune its displacement. On Slider, `--lg-slider-line`
+sets the thickness of the track seen through the fully raised thumb (default
+8px) in either orientation.
 
 TabBar uses a separate lifted label lens with 4px optical depth and 3px rim
 softening. Set `--lg-tab-bend` (default 0.2) and `--lg-tab-dispersion`

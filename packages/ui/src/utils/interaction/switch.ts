@@ -20,6 +20,7 @@ function present(root: HTMLElement) {
   const indicator = bindIndicator(root, {
     property: "--lg-switch",
     stretch: 0.04,
+    scale: [0.65, 1],
     onPaint: ({ lift }) => refraction?.update(lift),
   });
   const position = createSpring(initial, 1000, 80, (value) => {

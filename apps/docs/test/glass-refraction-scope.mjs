@@ -106,7 +106,8 @@ for (const engine of [chromium, webkit]) {
       await page.waitForFunction(
         (lens) =>
           !lens.hasAttribute("data-copy") &&
-          getComputedStyle(lens).backdropFilter.includes("blur(3px)"),
+          lens.hasAttribute("data-material-paints") &&
+          getComputedStyle(lens).backdropFilter === "none",
         await inner.elementHandle(),
       );
       console.log(
@@ -138,7 +139,7 @@ for (const engine of [chromium, webkit]) {
     const originalPaint = await track.evaluate((e) => e.style.backgroundImage);
     await page.mouse.down();
     await page.waitForFunction(
-      (e) => Number(e.style.getPropertyValue("--lg-switch-lift-x")) > 0.9,
+      (e) => Math.abs(Number(e.style.getPropertyValue("--lg-switch-lift-x")) - 1) < 0.001,
       await playback.elementHandle(),
     );
     assert.equal(

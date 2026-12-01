@@ -8,7 +8,61 @@ import { focusRing } from "../../focus-ring.stylex.const.js";
 import { tokens } from "../../tokens.stylex.const.js";
 import { collectionFieldStyles as selectStyles } from "../../shared/collection-field.styles.js";
 
+// Glisse's critically damped results popup, sampled as CSS so the SDK owns its lifetime.
+const openResults =
+  "linear(0, .241, .498, .691, .818, .896, .942, .968, .983, .991, .995, .997, 1)";
+const closeResults = "linear(0, .103, .294, .482, .636, .751, .834, .891, .929, .955, 1)";
+
 export const comboBoxStyles = stylex.create({
+  popupMotion: {
+    "--lenso-combobox-list-room": {
+      ":is([data-presentation='popover'])":
+        "min(var(--available-height), var(--lenso-combobox-visible-room, 100dvh))",
+    },
+    ":is([data-presentation='popover'])": {
+      maxHeight: "var(--lenso-combobox-list-room)",
+      display: "flex",
+      flexDirection: "column",
+    },
+    "--collection-origin": {
+      ":is([data-presentation='popover'][data-side='bottom'])": "center top",
+      ":is([data-presentation='popover'][data-side='top'])": "center bottom",
+      ":is([data-presentation='popover'][data-side='left'])": "right center",
+      ":is([data-presentation='popover'][data-side='right'])": "left center",
+    },
+    "--collection-open-transform": { ":is([data-presentation='popover'])": "scale(.5)" },
+    "--collection-close-transform": { ":is([data-presentation='popover'])": "scale(.9)" },
+    "--collection-open-transition": {
+      ":is([data-presentation='popover'])": `transform 240ms ${openResults}, opacity 42ms ease-out`,
+    },
+    "--collection-close-transition": {
+      ":is([data-presentation='popover'])": `transform 150ms ${closeResults}, opacity 150ms ${closeResults}`,
+    },
+  },
+  resultsMotion: {
+    ":is([data-slot='combobox-content'][data-presentation='popover'] *)": {
+      minHeight: 0,
+      maxHeight: "min(320px, var(--lenso-combobox-list-room))",
+      boxSizing: "border-box",
+    },
+    filter: {
+      ":is([data-slot='combobox-content'][data-presentation='popover'][data-starting-style] *)":
+        "blur(4px)",
+      ":is([data-slot='combobox-content'][data-presentation='popover'][data-ending-style] *)":
+        "blur(.8px)",
+    },
+    opacity: {
+      ":is([data-slot='combobox-content'][data-presentation='popover']:is([data-starting-style], [data-ending-style]) *)": 0,
+    },
+    transition: {
+      ":is([data-slot='combobox-content'][data-presentation='popover'] *)": `filter 240ms ${openResults}, opacity 75ms ease-out 12ms`,
+      ":is([data-slot='combobox-content'][data-presentation='popover'][data-ending-style] *)": `filter 150ms ${closeResults}, opacity 150ms ${closeResults}`,
+      "@media (prefers-reduced-motion: reduce)": {
+        ":is([data-slot='combobox-content'][data-presentation='popover'] *, [data-slot='combobox-content'][data-presentation='popover'][data-ending-style] *)":
+          "none",
+      },
+    },
+  },
   inputGroup: {
     position: "relative",
     isolation: "isolate",

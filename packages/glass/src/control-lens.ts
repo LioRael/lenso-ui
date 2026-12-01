@@ -66,6 +66,8 @@ export interface ControlLensOptions {
   onActiveChange?: (active: boolean) => void;
   /** Use the control's untransformed pill shape while its presentation deforms. */
   pill?: boolean;
+  /** CSS pixels of the original source to retain underneath the antialiased lens edge. */
+  sourceOverlap?: number;
   /**
    * How far in the rim reaches for what it shows, as a share of the lens's
    * shorter side.
@@ -1205,22 +1207,22 @@ function render(surface: Surface): void {
     const unitY = from!.height / down || 1;
     const members = shown.filter((member) => member.replaces?.includes(element));
     // Subtract the union, so overlapping range thumbs never reveal the original track twice.
+    const cutouts = members.map(({ placed, options }) => {
+      const { x, y, width, height } = placed!;
+      // Abutting inverse masks reveal the background through their partially covered pixels.
+      const inset = Math.max(0, Math.min(options.sourceOverlap ?? 0, width / 2, height / 2));
+      return {
+        position: `${x + (from!.left - behind.left) / unitX + inset}px ${y + (from!.top - behind.top) / unitY + inset}px`,
+        size: `${width - 2 * inset}px ${height - 2 * inset}px`,
+      };
+    });
     mask(element, {
       image: [
         "linear-gradient(#000, #000)",
         ...members.map((member) => `url("${member.fit!.maps.shape}")`),
       ].join(", "),
-      position: [
-        "0 0",
-        ...members.map(
-          ({ placed }) =>
-            `${placed!.x + (from!.left - behind.left) / unitX}px ${placed!.y + (from!.top - behind.top) / unitY}px`,
-        ),
-      ].join(", "),
-      size: [
-        "100% 100%",
-        ...members.map(({ placed }) => `${placed!.width}px ${placed!.height}px`),
-      ].join(", "),
+      position: ["0 0", ...cutouts.map((cutout) => cutout.position)].join(", "),
+      size: ["100% 100%", ...cutouts.map((cutout) => cutout.size)].join(", "),
     });
   }
 }

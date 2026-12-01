@@ -242,6 +242,14 @@ try {
         return blue;
       }, insideProgress.toString("base64"));
       assert.ok(bluePixels > 3, "The progress remains visible inside the moved glass");
+      await sliderBoundary.evaluate((node) => node.style.setProperty("--lg-slider-line", "12px"));
+      const line = sliderBoundary.locator("[data-control-lens-content] > span");
+      assert.ok(Math.abs((await line.boundingBox()).height - 12) < 0.1);
+      const face = thumb.locator("[data-knob-material] + span");
+      assert.ok(
+        Math.abs((await face.evaluate((node) => Number(getComputedStyle(node).opacity))) - 0.05) <
+          0.001,
+      );
       await page.mouse.up();
       await page.waitForFunction(
         () =>

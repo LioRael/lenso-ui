@@ -298,9 +298,11 @@ corner settling. Glass hands back to source paint at 299ms. Morphing Menu
 sources retain a small rebound and lift through 533ms (uniform for circles); Select and
 stationary sources finish at the handoff without that rebound. These are sampled Web approximations, not recovered native spring constants.
 
-Menu and Select retain their time-based ink softness, clipping and shape
-trajectories while using a lighter glass treatment during motion. Moving panels
-use native backdrop blur, the material fill and simple inset/outer shadows;
+Root Menu labels become clear as the panel opens and fade with its visible size
+on return. A standalone circular trigger briefly narrows and leans toward its source.
+The trigger glyph follows the narrowing glass at its centre. The glass, clipped content and detached backdrop paints share that turn.
+Select retains its time-based ink softness. Moving panels
+use native backdrop blur, the material fill and the resting lens shadow;
 their live foreground follows the timeline's visible width, height and radius,
 counter-scaled against the fixed optical input. They do not refract foreground
 content or fit panel optics during motion.
@@ -494,6 +496,8 @@ dragging and detents. ActionSheet presents a focused choice of operations, while
 ShareSheet composes Sheet for sharing targets and grouped actions. Keep those
 semantic roles distinct; there is no separate public Dialog alias.
 
+AlertDialog opens from 92% scale. Its face reaches full opacity ahead of the scrim, and both return together on a faster exit. Reduced motion settles immediately.
+
 AlertDialog, ActionSheet and date-picker popovers keep their Glass shells outside
 the content scroller. The decorative rim may extend past the shell without
 creating scrollbars; content scrolls only when it exceeds the available space,
@@ -549,6 +553,8 @@ Popover and Tooltip bodies and default arrows share one local Thick-material sil
 one backdrop filter. Keep its geometry attached to the native popup during
 scaling; independently positioned body paints and separately blended arrows
 break continuity. Custom arrow content retains its own presentation.
+
+Sheet.Body and Sidebar.Content extend their scrollports under adjacent fixed headers and footers when content overflows. Their first and last rows clear the bars at rest. A content mask fades from 40% opacity at the outer edge through 50% and 80% at 60% and 85% of the measured bar height. Blur peaks at a quarter of that height, capped at 12 CSS pixels. WebKit uses four masked backdrop layers with a 24px scroll ramp. Other engines filter the scrolling content itself. Short content and increased contrast, forced colors or reduced transparency use the ordinary layout.
 
 Soft scroll edges use six overlapping live backdrop filters with variance-corrected
 incremental radii and smooth cosine falloff, including a near-clear tail and an

@@ -1,11 +1,106 @@
 "use client";
-import type { ComponentProps } from "react";
+import { bindScrollBars } from "@lenso/glass";
+import { scrollBarStyles } from "@lenso/tokens/materials";
+import { useBindRef } from "../../utils/interaction/ref.js";
+import { useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { Drawer } from "../drawer/drawer.js";
 import * as Collapsible from "@ui-sdk/react/collapsible";
 import { slotRender } from "../../utils/sdk-render.js";
 import { sidebarStyles } from "@lenso/tokens/sidebar";
 import * as stylex from "@stylexjs/stylex";
 import { LinkRoot, type LinkRootProps } from "../link/link.js";
 import { mergeStyle, type StyleXProps } from "../../utils/styled.js";
+export interface SidebarLayoutProps {
+  navigation: ReactNode;
+  children: ReactNode;
+  /** Accessible name for the navigation toggle and compact drawer. */
+  label: string;
+  /** Container width below which navigation opens in a drawer. */
+  breakpoint?: number;
+  defaultOpen?: boolean;
+}
+export function SidebarLayout({
+  navigation,
+  children,
+  label,
+  breakpoint = 768,
+  defaultOpen = true,
+}: SidebarLayoutProps) {
+  const container = useRef<HTMLDivElement>(null);
+  const [compact, setCompact] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
+  useLayoutEffect(() => {
+    const node = container.current!;
+    const measure = () => setCompact(node.clientWidth < breakpoint);
+    measure();
+    let frame = 0;
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(measure);
+    });
+    observer.observe(node);
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+    };
+  }, [breakpoint]);
+  const toggle = (
+    <svg
+      aria-hidden="true"
+      width="20"
+      height="20"
+      viewBox="0 0 20 20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+    >
+      <rect x="2" y="3" width="16" height="14" rx="3" />
+      <path d="M8 3v14" />
+    </svg>
+  );
+  return (
+    <div
+      ref={container}
+      {...stylex.props(sidebarStyles.container)}
+      data-lenso-slot="sidebar-layout"
+      data-layout={compact ? "drawer" : "inline"}
+    >
+      <Collapsible.Collapsible
+        open={open}
+        onOpenChange={setOpen}
+        {...stylex.props(sidebarStyles.columns)}
+      >
+        {!compact && (
+          <Collapsible.CollapsiblePanel {...stylex.props(sidebarStyles.rail)}>
+            <div {...stylex.props(sidebarStyles.railBody)}>{navigation}</div>
+          </Collapsible.CollapsiblePanel>
+        )}
+        <div {...stylex.props(sidebarStyles.inset)}>
+          {compact ? (
+            <Drawer side="start" modal>
+              <Drawer.Trigger aria-label={label} xstyle={sidebarStyles.toggle}>
+                {toggle}
+              </Drawer.Trigger>
+              <Drawer.Backdrop />
+              <Drawer.Content aria-label={label}>
+                <Drawer.Close />
+                <Drawer.Body xstyle={sidebarStyles.drawerBody}>{navigation}</Drawer.Body>
+              </Drawer.Content>
+            </Drawer>
+          ) : (
+            <Collapsible.CollapsibleTrigger
+              aria-label={label}
+              {...stylex.props(sidebarStyles.toggle)}
+            >
+              {toggle}
+            </Collapsible.CollapsibleTrigger>
+          )}
+          {children}
+        </div>
+      </Collapsible.Collapsible>
+    </div>
+  );
+}
 export type SidebarRootProps = StyleXProps<ComponentProps<"nav">>;
 export function SidebarRoot({ xstyle, style, ...props }: SidebarRootProps) {
   const compiled = stylex.props(sidebarStyles.root, xstyle);
@@ -31,11 +126,14 @@ export function SidebarHeader({ xstyle, style, ...props }: SidebarHeaderProps) {
   );
 }
 export type SidebarContentProps = StyleXProps<ComponentProps<"div">>;
-export function SidebarContent({ xstyle, style, ...props }: SidebarContentProps) {
-  const compiled = stylex.props(sidebarStyles.content, xstyle);
+const bindBodyEdges = (element: HTMLElement) => bindScrollBars(element, "sidebar");
+export function SidebarContent({ ref, xstyle, style, ...props }: SidebarContentProps) {
+  const scrollRef = useBindRef(ref, bindBodyEdges);
+  const compiled = stylex.props(sidebarStyles.content, scrollBarStyles.body, xstyle);
   return (
     <div
       {...props}
+      ref={scrollRef}
       {...compiled}
       style={{ ...compiled.style, ...style }}
       data-lenso-slot="sidebar-content"
@@ -182,6 +280,7 @@ export function SidebarDisclosurePanel({
 }
 export const Sidebar = Object.assign(SidebarRoot, {
   Root: SidebarRoot,
+  Layout: SidebarLayout,
   Header: SidebarHeader,
   Content: SidebarContent,
   Footer: SidebarFooter,

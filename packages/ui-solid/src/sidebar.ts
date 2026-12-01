@@ -1,3 +1,4 @@
+import { scrollBodyPart } from "./scroll-body.js";
 import { sidebarStyles } from "@lenso/tokens/sidebar";
 import {
   Collapsible as SdkDisclosure,
@@ -9,7 +10,12 @@ import { htmlPart, sdkPart, type StyledPart } from "./parts.js";
 
 export const SidebarRoot = htmlPart("aside", "sidebar", () => sidebarStyles.root);
 export const SidebarHeader = htmlPart("header", "sidebar-header", () => sidebarStyles.header);
-export const SidebarContent = htmlPart("nav", "sidebar-content", () => sidebarStyles.content);
+export const SidebarContent = scrollBodyPart(
+  "nav",
+  "sidebar-content",
+  "sidebar",
+  sidebarStyles.content,
+);
 export const SidebarFooter = htmlPart("footer", "sidebar-footer", () => sidebarStyles.footer);
 export const SidebarGroup = htmlPart("section", "sidebar-group", () => sidebarStyles.group);
 export const SidebarLabel = htmlPart("p", "sidebar-label", () => sidebarStyles.label);

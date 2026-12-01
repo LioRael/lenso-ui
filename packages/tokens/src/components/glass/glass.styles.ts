@@ -23,8 +23,8 @@ export const glassStyles = stylex.create({
     backdropFilter: {
       default:
         "blur(var(--lg-blur, 15.3px)) var(--lenso-fusion-filter, var(--lg-filter, saturate(1))) opacity(calc(var(--lenso-glass-face-opacity, 1) * var(--lenso-fusion-opacity, 1)))",
-      ':is([data-copy]:not([data-copy="rim"]))': "none",
-      ':is([data-copy="rim"], [data-lenso-live-glass]:not([data-copy]))':
+      ':is([data-material-paints], [data-copy]:not([data-copy="rim"]))': "none",
+      ':is([data-copy="rim"], [data-lenso-live-glass]:not([data-copy], [data-material-paints]))':
         "blur(var(--lg-blur, 15.3px)) saturate(var(--lg-saturation, 1)) opacity(var(--lenso-glass-face-opacity, 1))",
       ":is([data-lenso-glass-opaque])": "none",
     },

@@ -1,3 +1,4 @@
+import { scrollBodyPart } from "./scroll-body.js";
 import { resolveSheetPhysics } from "@lenso/primitives/sheet/core";
 import { sheetStyles } from "@lenso/tokens/sheet";
 import { materialStyles, liquidMaterialStyles, vibrantStyles } from "@lenso/tokens/materials";
@@ -66,7 +67,7 @@ export const SheetClose: StyledPart<typeof SdkClose> = sdkPart(
   () => sheetStyles.close,
 );
 export const SheetHeader = htmlPart("div", "sheet-header", () => sheetStyles.header);
-export const SheetBody = htmlPart("div", "sheet-body", () => sheetStyles.body);
+export const SheetBody = scrollBodyPart("div", "sheet-body", "sheet", sheetStyles.body);
 export const SheetFooter = htmlPart("div", "sheet-footer", () => sheetStyles.footer);
 const Handle: StyledPart<typeof SdkHandle> = sdkPart(
   SdkHandle,

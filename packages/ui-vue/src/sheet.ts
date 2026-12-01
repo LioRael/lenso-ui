@@ -1,3 +1,4 @@
+import { scrollBodyPart } from "./scroll-body.js";
 import { attachGlass } from "@lenso/glass";
 import { glassIsOpaque, observeGlassPreferences } from "@lenso/glass/fusion";
 import { resolveSheetPhysics, trackSheetPresentation } from "@lenso/primitives/sheet/core";
@@ -163,7 +164,7 @@ export const SheetClose: StyledPart<typeof SdkClose> = overlayClose(
   sheetStyles.close,
 );
 export const SheetHeader = htmlPart("div", "sheet-header", () => sheetStyles.header);
-export const SheetBody = htmlPart("div", "sheet-body", () => sheetStyles.body);
+export const SheetBody = scrollBodyPart("div", "sheet-body", "sheet", sheetStyles.body);
 export const SheetFooter = htmlPart("div", "sheet-footer", () => sheetStyles.footer);
 export const SheetHandle = defineComponent({
   inheritAttrs: false,

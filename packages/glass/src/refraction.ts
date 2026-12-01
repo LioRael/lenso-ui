@@ -1211,8 +1211,7 @@ function attachOptics(
   const needsPaint = !filtered && !source;
   const panelPaint = needsPaint && liveBackdrop ? paintBackdrop(element) : undefined;
   let stopPaint: (() => void) | undefined =
-    panelPaint ??
-    (!filtered && material && !markedSurface ? paintMaterialBackdrop(element, true) : undefined);
+    panelPaint ?? (!filtered && material ? paintMaterialBackdrop(element, true) : undefined);
   const ownedGeometry = ownedBackdrop ? readLens(element) : undefined;
   const ownedFilter =
     !!ownedBackdrop &&

@@ -105,7 +105,7 @@ function createBackdrop(
         floating && parentBox
           ? (box.top - parentBox.top) / sy + floating.scrollTop - floating.clientTop
           : box.top;
-      const transform = `translate(${x}px, ${y}px) scale(${box.width / sx / (size.width || 1)}, ${box.height / sy / (size.height || 1)})`;
+      const transform = reads.paintTransform(element, x, y, box.width / sx, box.height / sy);
       const signature = JSON.stringify([
         size,
         opacity,
