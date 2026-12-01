@@ -5,6 +5,7 @@
       contrast?: "standard" | "increased";
       level?: "base" | "elevated";
       glassTint?: number;
+      glassRefraction?: "on" | "off";
       glassTransparency?: number;
     };
 </script>
@@ -17,6 +18,7 @@
     contrast,
     level,
     glassTint,
+    glassRefraction,
     glassTransparency,
     xstyle,
     class: className,
@@ -36,6 +38,7 @@
   data-theme={theme ?? rest["data-theme"]}
   data-contrast={contrast ?? rest["data-contrast"]}
   data-level={level ?? rest["data-level"]}
+  style:--lenso-glass-refraction-mode={glassRefraction}
   style:--lenso-glass-tint-amount={amount(glassTint, 0.5)}
   style:--lenso-glass-transparency={amount(glassTransparency, 1)}
 >

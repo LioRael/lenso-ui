@@ -3,7 +3,7 @@ import { lightLabel, lightStrength } from "./press-highlight.js";
 import { paintFusionContourPixels } from "./fusion-contour-pixels.js";
 import { createFusionContourRenderer } from "./fusion-contour-renderer.js";
 import { paintFusionContour } from "./fusion-contour.js";
-import { paintMaterialBackdrop } from "./backdrop-paints.js";
+import { materialBackdropTone, paintMaterialBackdrop } from "./backdrop-paints.js";
 import {
   createGeometryLens,
   createMaterialLens,
@@ -66,6 +66,7 @@ export function sharesFusionMaterial(
   const fills = members.map((member) => {
     const style = getComputedStyle(member);
     return [
+      style.getPropertyValue("--lenso-glass-refraction-mode").trim() || "on",
       style.getPropertyValue("--lenso-glass-material-fill"),
       style.getPropertyValue("--lenso-glass-preference-paint"),
     ].join("|");
@@ -84,11 +85,11 @@ export function sharesFusionMaterial(
 }
 
 /** Use the native lens recipe for both the changing member edges and the neck. */
-export function createFusionOptics(surface: HTMLElement) {
-  const fieldsRenderer = createFusionFieldRenderer();
+export function createFusionOptics(surface: HTMLElement, bend = true) {
+  const fieldsRenderer = bend ? createFusionFieldRenderer() : undefined;
   const contourRenderer = createFusionContourRenderer();
   const contourMask = createFusionMask(surface);
-  const opticalMask = createFusionMask(surface);
+  const opticalMask = bend ? createFusionMask(surface) : undefined;
   const shadow = createFusionShadow(surface);
   surface.style.visibility = "hidden";
   surface.style.setProperty("--lenso-fusion-opacity", "0");
@@ -172,7 +173,7 @@ export function createFusionOptics(surface: HTMLElement) {
   // A decoded field belongs to its original coordinate plane. Move the contour
   // immediately, but publish a new optical plane only with its decoded inputs.
   const placeOptics = () => {
-    if (!committed || !latest) return;
+    if (!committed || !latest || !opticalMask) return;
     surface.style.left = `${committed.left}px`;
     surface.style.top = `${committed.top}px`;
     surface.style.width = `${committed.width}px`;
@@ -276,7 +277,7 @@ export function createFusionOptics(surface: HTMLElement) {
     }
   };
   const startBackdrop = () => {
-    const backdrop = findBackdrop(surface);
+    const backdrop = bend && findBackdrop(surface);
     const reveal = () => {
       if (stopped) return;
       ready = true;
@@ -326,7 +327,7 @@ export function createFusionOptics(surface: HTMLElement) {
         false,
         referenceContour ? shadow.input : undefined,
       );
-    } else if (refractsBackdrop()) reveal();
+    } else if (!bend || refractsBackdrop()) reveal();
     else stopPaint ??= paintMaterialBackdrop(surface, true, true, reveal);
   };
   const render = async ({
@@ -344,7 +345,7 @@ export function createFusionOptics(surface: HTMLElement) {
   }: Frame) => {
     const sample = fusionGeometry(shapes, spacing, grouped);
     const baseline = settings.find(Boolean);
-    if (!baseline) return;
+    if (!baseline || !fieldsRenderer) return;
     const reference = members[settings.indexOf(baseline)]!;
     surface.style.setProperty("--lg-blur", `${baseline.shape.sourceBlur ?? 3}px`);
     surface.style.setProperty(
@@ -525,6 +526,7 @@ export function createFusionOptics(surface: HTMLElement) {
         await render(frame);
       }
     } catch (error) {
+      if (stopped) return;
       for (const member of styled) clearMember(member);
       surface.hidden = true;
       console.error(error);
@@ -633,7 +635,7 @@ export function createFusionOptics(surface: HTMLElement) {
         ? undefined
         : new Uint8Array(Math.ceil(width * 2) * Math.ceil(height * 2));
       const outline = fusionOutline(width, height, shapes, spacing, grouped, edgePixels);
-      latest = pending = {
+      latest = {
         left: parseFloat(surface.style.left) || 0,
         top: parseFloat(surface.style.top) || 0,
         width,
@@ -646,6 +648,7 @@ export function createFusionOptics(surface: HTMLElement) {
         revision: ++revision,
         settings,
       };
+      if (bend) pending = latest;
       const reference = members[settings.findIndex(Boolean)];
       paintPreference(
         sharedMaterial && reference
@@ -704,7 +707,16 @@ export function createFusionOptics(surface: HTMLElement) {
       }
       const materialShape = baseline && groupMaterial(baseline.shape);
       const recipe = materialShape && JSON.stringify(materialShape);
-      if (baseline && sharedMaterial && recipe !== bootstrapRecipe) {
+      if (!bend && baseline && reference) {
+        surface.style.removeProperty("visibility");
+        surface.style.backgroundColor = "var(--lenso-glass-container-tint, transparent)";
+        surface.style.setProperty(
+          "--lg-filter",
+          materialBackdropTone(getComputedStyle(reference), baseline),
+        );
+        surface.style.zIndex = sharedMaterial ? "-1" : "1";
+        startBackdrop();
+      } else if (baseline && sharedMaterial && recipe !== bootstrapRecipe) {
         bootstrapRecipe = recipe!;
         const previous = bootstrap;
         // The backing follows the live silhouette without stretching a shade image
@@ -732,18 +744,24 @@ export function createFusionOptics(surface: HTMLElement) {
       pressLight.style.zIndex = sharedMaterial ? "-1" : "2";
       edge.style.zIndex = sharedMaterial ? "-1" : "1";
       if (ready && sharedMaterial) hideMembers(members);
-      if (!running) void drain();
+      if (bend) {
+        if (!running) void drain();
+      } else {
+        surface.style.setProperty("--lg-blur", `${baseline?.shape.sourceBlur ?? 3}px`);
+        edge.style.removeProperty("visibility");
+        shadow.visible(referenceContour);
+      }
     },
     destroy() {
       stopped = true;
-      fieldsRenderer.destroy();
+      fieldsRenderer?.destroy();
       contourRenderer.destroy();
       surface.removeAttribute("data-lenso-fusion-compute");
       surface.removeAttribute("data-lenso-fusion-field");
       surface.removeAttribute("data-lenso-fusion-contour-compute");
       surface.removeAttribute("data-lenso-fusion-moving");
       contourMask.destroy();
-      opticalMask.destroy();
+      opticalMask?.destroy();
       shadow.destroy();
       edge.remove();
       pressLight.remove();
@@ -763,6 +781,7 @@ export function createFusionOptics(surface: HTMLElement) {
       surface.style.removeProperty("visibility");
       surface.style.removeProperty("z-index");
       surface.style.removeProperty("clip-path");
+      if (!bend) surface.style.removeProperty("background-color");
       surface.removeAttribute("data-material-filter");
     },
   };

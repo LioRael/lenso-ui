@@ -1,0 +1,120 @@
+import assert from "node:assert/strict";
+import { chromium, webkit } from "playwright";
+const base = process.env.DOCS_URL ?? "http://127.0.0.1:4310";
+for (const engine of [chromium, webkit]) {
+  const browser = await engine.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    page.setDefaultTimeout(10000);
+    await page.goto(base + "/en/glass-lab", { waitUntil: "domcontentloaded" });
+    const toggle = page.getByRole("button", { name: "Backdrop refraction" });
+    const lens = page.locator("[data-lenso-magnifier]");
+    await page.waitForFunction(
+      () => document.querySelector("[data-lenso-magnifier]")?.style.translate,
+    );
+    await toggle.click();
+    await lens.scrollIntoViewIfNeeded();
+    const flat = (node) =>
+      node.style.getPropertyValue("--lg-filter").includes("contrast(") &&
+      !node.hasAttribute("data-copy") &&
+      !node.style.getPropertyValue("--lg-source-reach");
+    await page.waitForFunction(flat, await lens.elementHandle());
+    const scope = page.locator("[data-lenso-glass-outline]").first();
+    await scope.scrollIntoViewIfNeeded();
+    await page.waitForFunction(() => {
+      const e = document.querySelector("[data-lenso-glass-fusion]");
+      return (
+        e &&
+        !e.hidden &&
+        getComputedStyle(e).visibility === "visible" &&
+        e.style.maskImage.includes("url(") &&
+        e.style.getPropertyValue("--lg-filter").includes("contrast(") &&
+        !document.querySelector("[data-lenso-fusion-field]") &&
+        !!document.querySelector("[data-lenso-glass-fused]")
+      );
+    });
+    await toggle.click();
+    await lens.scrollIntoViewIfNeeded();
+    await page.waitForFunction(
+      (e) => !!e.style.getPropertyValue("--lg-source-reach"),
+      await lens.elementHandle(),
+    );
+    await page.evaluate(async () => {
+      const { mount } = await import("/test/glass-scope-fixture.tsx");
+      const fixture = document.createElement("div");
+      document.body.prepend(fixture);
+      mount(fixture);
+    });
+    const outer = page.getByTestId("outer-glass");
+    await outer.scrollIntoViewIfNeeded();
+    await page.waitForFunction(flat, await outer.elementHandle());
+    const inner = page.getByTestId("inner-glass");
+    await page.waitForFunction(
+      (e) => e.style.getPropertyValue("--lg-rim"),
+      await inner.elementHandle(),
+    );
+    assert.equal(
+      await inner.evaluate((e) =>
+        getComputedStyle(e).getPropertyValue("--lenso-glass-refraction-mode").trim(),
+      ),
+      "on",
+    );
+    const changeScope = page.getByRole("button", { name: "Change scope" });
+    await changeScope.click();
+    await page.waitForFunction(
+      (e) =>
+        getComputedStyle(e).getPropertyValue("--lenso-glass-refraction-mode").trim() === "on" &&
+        !e.style.getPropertyValue("--lg-filter").includes("contrast("),
+      await outer.elementHandle(),
+    );
+    await changeScope.click();
+    await page.waitForFunction(flat, await outer.elementHandle());
+    await page.emulateMedia({ contrast: "more" });
+    await page.waitForFunction(
+      (e) => e.hasAttribute("data-lenso-glass-opaque"),
+      await outer.elementHandle(),
+    );
+    await page.emulateMedia({ contrast: "no-preference" });
+    await page.waitForFunction(flat, await outer.elementHandle());
+    const trigger = page.getByRole("button", { name: "Choose animal" });
+    await trigger.click();
+    const dialog = page.getByRole("dialog", { name: "Animal settings" });
+    const input = dialog.getByRole("combobox");
+    await input.fill("Cat");
+    await input.press("ArrowDown");
+    const list = page.getByRole("listbox");
+    await list.waitFor();
+    assert.equal(
+      await list.evaluate((e) =>
+        getComputedStyle(e).getPropertyValue("--lenso-glass-refraction-mode").trim(),
+      ),
+      "off",
+    );
+    await input.dispatchEvent("compositionstart", { data: "" });
+    await input.dispatchEvent("keydown", {
+      key: "Enter",
+      code: "Enter",
+      isComposing: true,
+      keyCode: 229,
+    });
+    await input.dispatchEvent("compositionend", { data: "猫" });
+    assert.equal(
+      await input.getAttribute("aria-expanded"),
+      "true",
+      "IME confirmation keeps the suggestion list open",
+    );
+    await input.press("Escape");
+    await list.waitFor({ state: "hidden" });
+    assert.ok(await dialog.isVisible());
+    assert.ok(await input.evaluate((e) => e === document.activeElement));
+    await input.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    assert.ok(await trigger.evaluate((e) => e === document.activeElement));
+    console.log(
+      engine.name(),
+      "scoped refraction, fusion, popup inheritance and two-stage Escape passed",
+    );
+  } finally {
+    await browser.close();
+  }
+}

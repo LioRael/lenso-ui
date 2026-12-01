@@ -36,6 +36,7 @@
     "test:mobile-navigation": "node test/mobile-navigation.mjs",
     "test:tab-bar-performance": "node test/tab-bar-performance.mjs",
     "test:toolbar-motion": "node test/toolbar-fusion-motion.mjs",
+    "test:glass-refraction-scope": "node test/glass-refraction-scope.mjs",
     "test:glass-lens": "node test/glass-lens-lab.mjs",
     "test:upstream-glass": "node test/upstream-glass.mjs",
     "test:document-loading": "node test/document-loading.mjs",

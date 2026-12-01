@@ -15,8 +15,13 @@ export {
 } from "./optical-fields.js";
 import { findBackdrop, copyBackdrop } from "./backdrop.js";
 import { paintBackdrop } from "./panel-backdrop.js";
-import { paintMaterialBackdrop } from "./backdrop-paints.js";
-import { glassIsOpaque, observeGlassPreferences, watchGlassPreferences } from "./preferences.js";
+import { materialBackdropTone, paintMaterialBackdrop } from "./backdrop-paints.js";
+import {
+  glassIsOpaque,
+  glassRefracts,
+  observeGlassPreferences,
+  watchGlassPreferences,
+} from "./preferences.js";
 import { attachBackdropSnapshot, type GlassBackdropSource } from "./backdrop-snapshot.js";
 import { coreOptics, registerCoreOptics } from "./core-optics.js";
 import { whenNearViewport } from "./initial-visibility.js";
@@ -831,6 +836,7 @@ function refract(
   selection: boolean,
   filtered: boolean,
   liveGeometry = false,
+  materialOnly = false,
 ): () => void {
   let cancel: (() => void) | undefined;
   let fitted: Lens | undefined;
@@ -918,7 +924,7 @@ function refract(
   };
   let appearance = "";
   const refreshMaterial = () => {
-    if (!filtered || selection) return;
+    if ((!filtered && !materialOnly) || selection) return;
     const geometry = readLens(element);
     if (!geometry?.shape.appleMode) return;
     const { shape } = geometry;
@@ -933,6 +939,13 @@ function refract(
     ]);
     if (next === appearance) return;
     appearance = next;
+    if (materialOnly) {
+      element.style.setProperty(
+        "--lg-filter",
+        materialBackdropTone(getComputedStyle(element), geometry),
+      );
+      return;
+    }
     const previous = material;
     material = createMaterialLens({
       ...shape,
@@ -998,7 +1011,7 @@ function refract(
   };
   // Popup material must exist before its first paint; optical maps still wait
   // for visibility. Hidden native popups acquire size in the resize callback.
-  if (liveGeometry || element.hasAttribute("data-material-lens")) refreshMaterial();
+  if (liveGeometry || materialOnly || element.hasAttribute("data-material-lens")) refreshMaterial();
   const stopWaiting = whenNearViewport(element, () => {
     nearViewport = true;
     paintRim();
@@ -1222,7 +1235,9 @@ function attachOptics(
 
 /** Refract a transparent foreground layer without capturing the page backdrop. */
 export function attachContentRefraction(element: HTMLElement): () => void {
-  return watchGlassPreferences(element, () => refract(element, true, true));
+  return watchGlassPreferences(element, (enabled) =>
+    enabled ? refract(element, true, true) : () => {},
+  );
 }
 
 /** Fit foreground light while a persistent native backdrop owns the material. */
@@ -1243,12 +1258,16 @@ export function attachGlassRim(element: HTMLElement, selection = false): () => v
 }
 
 export function attachGlass(element: HTMLElement, options: GlassOptions = {}): () => void {
+  const attach = (enabled: boolean) =>
+    enabled
+      ? attachOptics(element, options)
+      : refract(element, !!options.selection, false, options.liveGeometry, true);
   if (!options.liveBackdrop || !options.backdropSource || refractsBackdrop())
-    return watchGlassPreferences(element, () => attachOptics(element, options));
+    return watchGlassPreferences(element, attach);
   // Portalled live surfaces can use native paint until their first layout is complete.
   let stop: (() => void) | undefined;
   const cancel = whenNearViewport(element, () => {
-    stop = watchGlassPreferences(element, () => attachOptics(element, options));
+    stop = watchGlassPreferences(element, attach);
   });
   return () => {
     cancel();
@@ -1270,7 +1289,12 @@ export async function prewarmGlass(
   element: HTMLElement,
   { selection = false, signal }: GlassPrewarmOptions = {},
 ): Promise<boolean> {
-  if (signal?.aborted || !element.isConnected || glassIsOpaque(element)) return false;
+  const eligible = () =>
+    !signal?.aborted &&
+    element.isConnected &&
+    !glassIsOpaque(element) &&
+    glassRefracts(getComputedStyle(element));
+  if (!eligible()) return false;
   await new Promise<void>((resolve) => {
     const done = () => {
       cancel();
@@ -1280,11 +1304,11 @@ export async function prewarmGlass(
     const cancel = whenIdle(done);
     signal?.addEventListener("abort", done, { once: true });
   });
-  if (signal?.aborted || !element.isConnected) return false;
+  if (!eligible()) return false;
   const geometry = readLens(element);
   if (!geometry) return false;
   const { width, height, radius, shape } = geometry;
   const fitted = await lens(width, height, radius, selection, shape);
   release(fitted);
-  return !signal?.aborted && element.isConnected;
+  return eligible();
 }

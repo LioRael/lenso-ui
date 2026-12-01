@@ -34,6 +34,7 @@ export type ThemeScopeProps = ComponentProps<typeof Scope> & {
   contrast?: "standard" | "increased";
   level?: "base" | "elevated";
   glassTint?: number;
+  glassRefraction?: "on" | "off";
   glassTransparency?: number;
 };
 function amount(n: number, fallback: number) {
@@ -42,6 +43,7 @@ function amount(n: number, fallback: number) {
 export function ThemeScope(props: ThemeScopeProps) {
   const style = () => {
     const values: Record<string, string> = {};
+    if (props.glassRefraction) values["--lenso-glass-refraction-mode"] = props.glassRefraction;
     if (props.glassTint !== undefined)
       values["--lenso-glass-tint-amount"] = String(amount(props.glassTint, 0.5));
     if (props.glassTransparency !== undefined)
@@ -56,7 +58,16 @@ export function ThemeScope(props: ThemeScopeProps) {
   };
   return (
     <Scope
-      {...omit(props, "theme", "contrast", "level", "glassTint", "glassTransparency", "style")}
+      {...omit(
+        props,
+        "theme",
+        "contrast",
+        "level",
+        "glassTint",
+        "glassRefraction",
+        "glassTransparency",
+        "style",
+      )}
       data-theme={props.theme ?? props["data-theme"]}
       data-contrast={props.contrast ?? props["data-contrast"]}
       data-level={props.level ?? props["data-level"]}

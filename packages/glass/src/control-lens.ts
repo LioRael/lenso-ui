@@ -3,7 +3,7 @@
  * Copyright (c) 2026 Kelvin Zhang. SPDX-License-Identifier: MIT.
  * Modified: bounded control-map cache, independent axis scaling and shared range masks.
  */
-import { glassIsOpaque, observeGlassPreferences } from "./preferences.js";
+import { glassIsOpaque, glassRefracts, observeGlassPreferences } from "./preferences.js";
 const SVG = "http://www.w3.org/2000/svg";
 let defs: SVGDefsElement | undefined;
 function svg(name: string, attributes: Record<string, string | number>): SVGElement {
@@ -1299,10 +1299,10 @@ export function createControlLens(
   let active = false;
   let requested = false;
   let destroyed = false;
-  let opaque = false;
+  let disabledOptics = false;
 
   const prepare = () => {
-    if (opaque) return;
+    if (disabledOptics) return;
     member.fit = fit(glass, options, !!replaces || (options.blur ?? 0) > 0) ?? undefined;
   };
 
@@ -1310,7 +1310,7 @@ export function createControlLens(
     setActive(next) {
       if (destroyed) return;
       requested = next;
-      next = next && !opaque;
+      next = next && !disabledOptics;
       if (next === active) return;
       active = next;
       if (active) {
@@ -1346,7 +1346,7 @@ export function createControlLens(
     },
   };
   const stopPreferences = observeGlassPreferences(glass, () => {
-    opaque = glassIsOpaque(glass);
+    disabledOptics = glassIsOpaque(glass) || !glassRefracts(getComputedStyle(glass));
     const previous = requested;
     lens.setActive(glass.isConnected && requested);
     requested = previous;

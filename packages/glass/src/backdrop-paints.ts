@@ -21,7 +21,7 @@ export function paintMovingMaterialBackdrop(element: HTMLElement): () => void {
   return createMaterialBackdrop(element, true, false, undefined, createNativePreferences(element));
 }
 
-function materialBackdropTone(
+export function materialBackdropTone(
   style: CSSStyleDeclaration,
   size: { width: number; height: number },
   clarity?: number,

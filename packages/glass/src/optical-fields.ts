@@ -91,12 +91,12 @@ export async function maps(
 
   const pixelWidth = Math.ceil(width * density);
   const pixelHeight = Math.ceil(height * density);
-  const field = new ImageData(pixelWidth, pixelHeight);
+  const field = rimOnly ? undefined : new ImageData(pixelWidth, pixelHeight);
   const shine = new ImageData(pixelWidth, pixelHeight);
   const outline =
     geometry && outputs.silhouette !== false ? new ImageData(pixelWidth, pixelHeight) : undefined;
-  const magnify = shape.zoom > 1 ? new ImageData(pixelWidth, pixelHeight) : undefined;
-  const fieldBytes = field.data;
+  const magnify = !rimOnly && shape.zoom > 1 ? new ImageData(pixelWidth, pixelHeight) : undefined;
+  const fieldBytes = field?.data;
   const shineBytes = shine.data;
   const outlineBytes = outline?.data;
   const magnifyBytes = magnify?.data;
@@ -159,7 +159,7 @@ export async function maps(
     }
 
     let shift = 0;
-    if (distance >= 0 && distance < bezel) {
+    if (fieldBytes && distance >= 0 && distance < bezel) {
       if (shape.anchorEdge && shape.level > 0) {
         const clearance = Math.min(width, height) * 0.08;
         const band = Math.max(0, bezel - clearance);
@@ -194,10 +194,12 @@ export async function maps(
       outlineBytes![i] = outlineBytes![i + 1] = outlineBytes![i + 2] = 255;
       outlineBytes![i + 3] = Math.round(clamp(0.5 + distance * density, 0, 1) * 255);
     }
-    fieldBytes[i] = Math.round(127.5 + ((direction * nx * shift) / maximum) * 127.5);
-    fieldBytes[i + 1] = Math.round(127.5 + ((direction * ny * shift) / maximum) * 127.5);
-    fieldBytes[i + 2] = 128;
-    fieldBytes[i + 3] = 255;
+    if (fieldBytes) {
+      fieldBytes[i] = Math.round(127.5 + ((direction * nx * shift) / maximum) * 127.5);
+      fieldBytes[i + 1] = Math.round(127.5 + ((direction * ny * shift) / maximum) * 127.5);
+      fieldBytes[i + 2] = 128;
+      fieldBytes[i + 3] = 255;
+    }
 
     // A linear field: each point samples from closer to the centre, which
     // enlarges the whole face evenly.
@@ -258,7 +260,7 @@ export async function maps(
     if (shape.appleMode) alpha *= 0.8;
     shineBytes[i + 3] = Math.round(clamp(alpha, 0, 1) * 255);
   };
-  const fieldWords = new Uint32Array(fieldBytes.buffer);
+  const fieldWords = fieldBytes && new Uint32Array(fieldBytes.buffer);
   const shineWords = new Uint32Array(shineBytes.buffer);
   const px = (x: number) => ((x + 0.5) * width) / pixelWidth - width / 2;
   let straightStart = Math.max(0, Math.ceil((radius * pixelWidth) / width - 0.5));
@@ -291,7 +293,7 @@ export async function maps(
     const straightY = Math.abs(py) < height / 2 - radius;
     const row = y * pixelWidth;
     if (repeatCenter && straightY && centerRow >= 0) {
-      fieldWords.copyWithin(row, centerRow, centerRow + pixelWidth);
+      fieldWords?.copyWithin(row, centerRow, centerRow + pixelWidth);
       shineWords.copyWithin(row, centerRow, centerRow + pixelWidth);
       continue;
     }
@@ -300,7 +302,7 @@ export async function maps(
       // Across a horizontal straight rim, distance and normal are constant.
       // Magnification depends on x, so that field keeps the original path.
       if (!geometry && !magnify && !straightY && x === straightStart && straightEnd > x) {
-        fieldWords.fill(fieldWords[row + x]!, row + x + 1, row + straightEnd);
+        fieldWords?.fill(fieldWords[row + x]!, row + x + 1, row + straightEnd);
         shineWords.fill(shineWords[row + x]!, row + x + 1, row + straightEnd);
         x = straightEnd - 1;
       }
@@ -310,7 +312,7 @@ export async function maps(
 
   const encode = geometry ? encodeOpticalMap : encodeImageData;
   const [displacement, highlight, zoomMap, contour, shade, silhouette] = await Promise.all([
-    rimOnly ? "" : encode(field),
+    field ? encode(field) : "",
     highlightNeeded ? encode(shine) : "",
     !rimOnly && magnify ? encodeImageData(magnify) : undefined,
     material && outputs.contour !== false
