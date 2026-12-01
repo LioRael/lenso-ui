@@ -10,6 +10,7 @@ import {
   type TextField,
   type TextSnapshot,
 } from "./backdrop-scheduler.js";
+import { mirrorBackdropVideo } from "./backdrop-video.js";
 import type { SharedBackdropRegistration } from "./gpu-backdrop.js";
 import { watchNativeBackdropCandidate } from "./native-backdrop-candidate.js";
 
@@ -116,6 +117,7 @@ interface Copy {
   texts: Map<Text, Text>;
   sizes: Map<Element, { width: number; height: number }>;
   fields: [TextField, TextField][];
+  videos: [HTMLVideoElement, HTMLCanvasElement][];
 }
 
 const scrolledFields = new WeakSet<TextField>();
@@ -269,20 +271,36 @@ function textWrites(
 // element carries its computed style inline, minus anything that would animate
 // it or tie it to the original.
 const templates = new WeakMap<BackdropReads, Map<HTMLElement, Copy | null>>();
+// Skip media subtrees while cloning so autoplay and audio stay with the original.
+function cloneBackdrop(node: Node): Node {
+  if (node instanceof HTMLVideoElement) return node.ownerDocument.createElement("canvas");
+  if (!(node instanceof Element) || !node.querySelector("video")) return node.cloneNode(true);
+  const copy = node.cloneNode(false);
+  for (const child of node.childNodes) copy.appendChild(cloneBackdrop(child));
+  return copy;
+}
+
 function copyOf(source: HTMLElement, reads: BackdropReads): Copy {
   const template = templates.get(reads)?.get(source);
-  const root = (template?.root ?? source).cloneNode(true) as HTMLElement;
-  const originals = template
-    ? [...template.pairs.keys()]
-    : [source, ...source.querySelectorAll("*")];
+  const root = (template ? template.root.cloneNode(true) : cloneBackdrop(source)) as HTMLElement;
+  let originals = template ? [...template.pairs.keys()] : [source, ...source.querySelectorAll("*")];
   const copies = [root, ...root.querySelectorAll<HTMLElement>("*")];
+  // Video fallback children (source, track, etc.) have no corresponding canvas nodes.
+  if (!template && originals.length !== copies.length) {
+    originals = originals.filter(
+      (node) => node === source || !node.parentElement?.closest("video"),
+    );
+  }
   const pairs = new Map<Element, HTMLElement>();
   const fields: Copy["fields"] = [];
+  const videos: Copy["videos"] = [];
   originals.forEach((original, index) => {
     const copy = copies[index];
     if (!copy) return;
     pairs.set(original, copy);
     if (isBackdropTextField(original) && isBackdropTextField(copy)) fields.push([original, copy]);
+    if (original instanceof HTMLVideoElement && copy instanceof HTMLCanvasElement)
+      videos.push([original, copy]);
     if (template) return;
     copy.removeAttribute("id");
     // Detached, a lazy image would never load.
@@ -303,7 +321,7 @@ function copyOf(source: HTMLElement, reads: BackdropReads): Copy {
     }
   }
   const sizes = new Map([...pairs.keys()].map((original) => [original, reads.box(original)]));
-  const result = { root, pairs, texts, sizes, fields };
+  const result = { root, pairs, texts, sizes, fields, videos };
   // Only share the detached, fully styled recipe for this read batch. A custom
   // element can change its own light DOM during construction or attribute updates.
   if (
@@ -403,6 +421,30 @@ function createBackdropCopy(
   let sourceVisible = true;
   let wasHidden = false;
 
+  let playingCopy: Copy | undefined;
+  let videoStops: (() => void)[] = [];
+  const showVideos = (next?: Copy) => {
+    if (!next?.videos.length) next = undefined;
+    if (playingCopy === next) return;
+    for (const stop of videoStops) stop();
+    playingCopy = next;
+    videoStops =
+      next?.videos.map(([video, canvas]) => {
+        let release: (() => void) | undefined;
+        const unwatch = watchCopy(canvas, (visible) => {
+          if (visible) release ??= mirrorBackdropVideo(video, canvas);
+          else {
+            release?.();
+            release = undefined;
+          }
+        });
+        return () => {
+          unwatch();
+          release?.();
+        };
+      }) ?? [];
+  };
+
   const subscription = observeBackdrop({
     element,
     source,
@@ -431,6 +473,7 @@ function createBackdropCopy(
           return () => {
             if (stopped) return;
             if (sourceVisible) shared?.visible(false);
+            showVideos();
             sourceVisible = false;
             layer.style.display = "none";
             element.removeAttribute("data-copy");
@@ -466,6 +509,7 @@ function createBackdropCopy(
       if (style.getPropertyValue("--lenso-fusion-opacity").trim() === "0")
         return () => {
           clearTimeout(fade);
+          showVideos();
           fusionHidden = true;
           stale ||= change.content || !!change.texts?.size;
           nativeStylesStale ||= change.styles || change.animated.size > 0;
@@ -624,6 +668,7 @@ function createBackdropCopy(
         sourceVisible = true;
         if (currentCopy && currentCopy.root.parentElement !== frame)
           frame.replaceChildren(currentCopy.root);
+        showVideos(updateShared?.native === false ? undefined : currentCopy);
         for (const update of updates) update();
         if (overlay && overlayBox) {
           overlay.node.style.left = `${(overlayBox.left - box.left) / sx + margin}px`;
@@ -714,6 +759,7 @@ function createBackdropCopy(
     pendingTexts = undefined;
     candidate = undefined;
     copy = ready = undefined;
+    showVideos();
     stopVisibility?.();
     shared?.stop();
     overlay?.destroy();

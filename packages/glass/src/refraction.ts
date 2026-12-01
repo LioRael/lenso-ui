@@ -1161,12 +1161,18 @@ function attachOptics(
       // A declined page owner leaves the ordinary backdrop-copy path available.
     }
   }
-  const canCopy =
-    !nativeBlur &&
-    !selection &&
-    !ownedBackdrop &&
-    (!native || getComputedStyle(element).getPropertyValue("--lg-material").trim() === "apple");
-  let source = canCopy ? findBackdrop(sourceAnchor ?? element) : null;
+  const discover = () => {
+    if (selection || ownedBackdrop) return null;
+    if (native && getComputedStyle(element).getPropertyValue("--lg-material").trim() !== "apple")
+      return null;
+    // A marked video has one shared decoder and frame clock, including on WebKit.
+    if (nativeBlur && !element.ownerDocument.getElementsByTagName("video").length) return null;
+    const found = findBackdrop(sourceAnchor ?? element);
+    if (nativeBlur && !(found instanceof HTMLVideoElement) && !found?.querySelector("video"))
+      return null;
+    return found;
+  };
+  let source = discover();
   const filtered = native;
   let stopCopy = source ? copyBackdrop(element, source, false, undefined, 0, native) : undefined;
   const material = [
@@ -1198,10 +1204,8 @@ function attachOptics(
   );
   // Hydrated/hidden previews can acquire layout after the ref is attached.
   const stopDiscovery = whenNearViewport(element, () => {
-    if (nativeBlur || source || selection || ownedBackdrop) return;
-    if (native && getComputedStyle(element).getPropertyValue("--lg-material").trim() !== "apple")
-      return;
-    const found = findBackdrop(sourceAnchor ?? element);
+    if (source) return;
+    const found = discover();
     if (!found) return;
     source = found;
     if (!material) {

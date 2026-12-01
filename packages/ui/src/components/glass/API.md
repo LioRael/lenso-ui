@@ -10,10 +10,12 @@ without adding activation semantics. Inside `GlassContainer`, rendered geometry
 including this deformation participates in the shared fusion surface. Use
 `GlassContainer.Item` with `render` to keep a custom control's native element.
 
-Chromium filters the live backdrop. WebKit and Firefox filter a copy of nearby
-sibling content marked `data-lenso-backdrop`; without marked content they keep
-the original blur and rim fallback. Copied layers are inert, track content,
-scroll, theme and animation changes, and are released when the surface unmounts.
+Chromium can filter the live backdrop. For video, mark the `<video>` or its
+containing sibling with `data-lenso-backdrop`. Where the browser uses a copy,
+visible lenses share the original player's video frames. Playback, sound,
+controls and seeking belong to that player. A paused seek refreshes the glass.
+WebKit uses native blur and rim on ordinary glass over other content. The
+magnifier can also refract a marked image or DOM scene through a copy.
 
 Set dimensions and radius with StyleX. Place a semantic control inside when the
 surface needs an action; do not add click handlers to a presentation div.
