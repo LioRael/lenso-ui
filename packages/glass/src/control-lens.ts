@@ -97,6 +97,8 @@ export interface ControlLensOptions {
    * the frost doesn't blur it.
    */
   paintsLight?: boolean;
+  /** Fade the optical highlight with the lift amount. */
+  lightLifts?: boolean;
   /**
    * Whether the content is ink, such as labels, over whatever is under it.
    * Ink's colour is mostly its alpha, which red, green and blue share, so
@@ -516,6 +518,7 @@ interface Part {
   rays: [SVGElement, SVGElement][];
   /** The blur over what the rim bends, if any, sized in place(). */
   soften?: SVGElement;
+  light?: (amount: number) => void;
 }
 
 const matrix = (input: string, values: string, result: string) =>
@@ -777,8 +780,18 @@ function graph(lenses: Bend[], box: boolean, standIn: boolean): Graph {
     // The light on the rim, from its grey: added as white, or on a light page
     // as shade multiplied in.
     let lit = bent;
+    let light: Part["light"];
     if (shine > 0) {
       const white = `0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 1 0 ${-128 / 255}`;
+      const add = svg("feComposite", {
+        in: `glint-${k}`,
+        in2: bent,
+        operator: "arithmetic",
+        k2: shine,
+        k3: 1,
+        result: `lit-${k}`,
+      });
+      light = (amount) => add.setAttribute("k2", String(shine * amount));
       filter.append(
         svg("feColorMatrix", {
           in: merged("raw"),
@@ -786,25 +799,18 @@ function graph(lenses: Bend[], box: boolean, standIn: boolean): Graph {
           values: white,
           result: `glint-${k}`,
         }),
-        svg("feComposite", {
-          in: `glint-${k}`,
-          in2: bent,
-          operator: "arithmetic",
-          k2: shine,
-          k3: 1,
-          result: `lit-${k}`,
-        }),
+        add,
       );
       lit = `lit-${k}`;
     } else if (shine < 0) {
-      const row = `0 0 ${shine} 0 ${1 - (128 * shine) / 255}`;
+      const shade = matrix(merged("raw"), "", `shade-${k}`);
+      light = (amount) => {
+        const value = shine * amount;
+        const row = `0 0 ${value} 0 ${1 - (128 * value) / 255}`;
+        shade.setAttribute("values", `${row}  ${row}  ${row}  0 0 0 0 1`);
+      };
       filter.append(
-        svg("feColorMatrix", {
-          in: merged("raw"),
-          type: "matrix",
-          values: `${row}  ${row}  ${row}  0 0 0 0 1`,
-          result: `shade-${k}`,
-        }),
+        shade,
         svg("feComposite", {
           in: `shade-${k}`,
           in2: bent,
@@ -819,7 +825,7 @@ function graph(lenses: Bend[], box: boolean, standIn: boolean): Graph {
     filter.append(
       svg("feComposite", { in: lit, in2: merged("raw"), operator: "in", result: merged("inside") }),
     );
-    return { boxed, rays, soften };
+    return { boxed, rays, soften, light };
   });
   if (!single) {
     for (const name of ["raw", "inside", ...(standIn ? ["shape"] : [])]) {
@@ -855,6 +861,7 @@ interface Placed {
   reach: number;
   dispersion: number;
   blur: number;
+  light: number;
 }
 
 // Places each lens's maps and passes over content `across` by `down` px.
@@ -867,6 +874,7 @@ function place(graph: Graph, placed: Placed[], across: number, down: number, box
   }
   placed.forEach((lens, k) => {
     const part = graph.parts[k]!;
+    part.light?.(lens.light);
     const spectrum = [1 + 0.2 * lens.dispersion, 1 + 0.1 * lens.dispersion, 1];
     part.rays.forEach(([pullAcross, pullDown], i) => {
       pullAcross.setAttribute(
@@ -1104,6 +1112,7 @@ function render(surface: Surface): void {
         reach,
         dispersion,
         blur,
+        light: member.options.lightLifts ? member.amount : 1,
       };
       shown.push(member);
     }
@@ -1160,7 +1169,7 @@ function render(surface: Surface): void {
   const next = [
     across,
     down,
-    ...placed.flatMap(({ x, y, width, height, reach, dispersion, blur }) => [
+    ...placed.flatMap(({ x, y, width, height, reach, dispersion, blur, light }) => [
       x,
       y,
       width,
@@ -1168,6 +1177,7 @@ function render(surface: Surface): void {
       reach,
       dispersion,
       blur,
+      light,
     ]),
   ]
     .map((value) => value.toFixed(2))

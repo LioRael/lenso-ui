@@ -25,6 +25,10 @@ The magnifier controls, demo ranges and keyboard steps adapt the
 [Glisse lens example](https://github.com/0kzh/glisse/blob/a692109f74b993beedf9168ed447d4084237d1dd/site/src/examples/lens.tsx)
 under the same MIT notice. Lenso fits these settings to its own optical maps.
 
+The TabBar label lens and spring adapt
+[Glisse selection motion](https://github.com/0kzh/glisse/blob/a692109f74b993beedf9168ed447d4084237d1dd/src/internal/segments.tsx)
+under the same MIT notice.
+
 The bottom Sheet adapts the spring, drag slop, release velocity window and
 rubber-band parameters from [Glisse Sheet](https://github.com/0kzh/glisse/blob/a692109f74b993beedf9168ed447d4084237d1dd/src/sheet.tsx)
 and the grabber dimensions from the [Glisse stylesheet](https://github.com/0kzh/glisse/blob/a692109f74b993beedf9168ed447d4084237d1dd/src/styles.css#L1980-L1990)

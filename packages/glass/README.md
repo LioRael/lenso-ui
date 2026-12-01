@@ -181,6 +181,12 @@ in `onPaint` to draw their lens geometry. With a `property` prefix, the behavior
 also writes the knob's `-lift-x`, `-lift-y` and `-face` CSS variables and removes
 them on `destroy()`. Selection, input handling and optics stay with the control.
 
+TabBar uses a separate lifted label lens with 4px optical depth and 3px rim
+softening. Set `--lg-tab-bend` (default 0.2) and `--lg-tab-dispersion`
+(default 4) on the group to tune it. Its position and width springs use
+stiffness 1024 and damping 58.9 on release. Segmented controls use their own
+narrower lens.
+
 Safari remains a supported rendering path. A visible `data-lenso-backdrop`
 source allows copied input; eligible sources can use the shared WebGPU backend.
 Unsupported content, transforms or GPU failures retain the established native

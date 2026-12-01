@@ -2,12 +2,12 @@ import { bindPress } from "./press.js";
 // Copyright (c) 2026 Kelvin Zhang. SPDX-License-Identifier: MIT.
 // Copyright (c) 2026 Moein Saharkhiz.
 // Adapted for variable-width navigation links and native link activation.
-import { createLabelRefraction } from "./label-refraction.js";
+import { createTabBarRefraction } from "./label-refraction.js";
 import { bindIndicator } from "./indicator.js";
 import { createSpring, prefersReducedMotion } from "./spring.js";
 
 // A tap can swing past its destination; direct manipulation must keep up without overshoot.
-const REST = [225, 21, 676, 47.8] as const;
+const REST = [1024, 58.9, 676, 47.8] as const;
 const DRAG = [2500, 94, 576, 44.2] as const;
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 const pixels = (value: string) => parseFloat(value) || 0;
@@ -111,7 +111,7 @@ export function bindTabBarMotion(group: HTMLElement, vertical: boolean) {
   const contentOptics = highlight.querySelector<HTMLElement>(
     "[data-lenso-slot='tab-bar-highlight-optics']",
   );
-  const refraction = contentOptics ? createLabelRefraction(contentOptics) : undefined;
+  const refraction = contentOptics ? createTabBarRefraction(contentOptics) : undefined;
   const axis = vertical ? "y" : "x";
   const length = vertical ? "height" : "width";
   const pointer = (event: PointerEvent) => (vertical ? event.clientY : event.clientX);

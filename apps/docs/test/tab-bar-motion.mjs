@@ -62,6 +62,21 @@ export async function assertTabBarMotion(page, base, appearance = "light") {
     neutralColor,
     "Lifting the lens must remove the original destination's tint, including consumer styles",
   );
+  // The TabBar lens softens and splits label ink only while lifted.
+  await page.waitForFunction(
+    (group) => {
+      const label = group.querySelector("[data-lenso-slot='tab-bar-highlight-optics']");
+      const id = /#([^"')]+)/.exec(label?.style.filter)?.[1];
+      const graph = id && document.getElementById(id);
+      const channels = graph?.querySelectorAll("feDisplacementMap");
+      return (
+        graph?.querySelector("feGaussianBlur") &&
+        channels.length >= 6 &&
+        Number(channels[0].getAttribute("scale")) > Number(channels[4].getAttribute("scale")) * 1.7
+      );
+    },
+    await group.elementHandle(),
+  );
   await page.mouse.up();
   await page.waitForFunction(() => {
     const group = document.querySelector("[data-tab-bar-group]");
