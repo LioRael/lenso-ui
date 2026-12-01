@@ -31,6 +31,8 @@ export const glassLab = stylex.create({
     lineHeight: 1.5,
     color: "color-mix(in srgb, var(--lenso-label-primary) 70%, var(--lenso-background-primary))",
   },
+  lens: { margin: 0 },
+  lensLab: { marginBlockStart: 48, display: "grid", gap: 16 },
   layout: {
     display: "grid",
     gridTemplateColumns: {
@@ -109,6 +111,7 @@ export const glassLab = stylex.create({
     gap: 24,
   },
   controlTitle: { margin: 0, fontSize: 22, lineHeight: 1.25, fontWeight: 600 },
+  readout: { display: "flex", justifyContent: "space-between", fontVariantNumeric: "tabular-nums" },
   legend: {
     display: "flex",
     justifyContent: "space-between",

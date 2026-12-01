@@ -630,15 +630,28 @@ export function readLens(
     return Number.isFinite(value) ? value : undefined;
   };
   const bezelRatio = length("--lg-edge-bezel-ratio");
+  const magnifier = element.hasAttribute("data-lenso-magnifier");
+  const depth = magnifier ? length("--lg-glass-depth") : undefined;
+  const split = magnifier ? length("--lg-glass-dispersion") : undefined;
   const shape = {
     anchorEdge: length("--lg-anchor-edge") === 1,
     edgeStrength: length("--lg-edge-strength"),
-    bezel: bezelRatio === undefined ? length("--lg-bezel") : Math.min(width, height) * bezelRatio,
+    bezel:
+      depth !== undefined
+        ? (Math.min(width, height) * clamp(depth, 0, 1)) / 2
+        : bezelRatio === undefined
+          ? length("--lg-bezel")
+          : Math.min(width, height) * bezelRatio,
+    bend: magnifier ? length("--lg-glass-bend") : undefined,
     thickness: length("--lg-thickness"),
     level: length("--lg-refraction") ?? 1,
-    zoom: Math.max(1, length("--lg-zoom") ?? 1),
+    zoom: Math.max(
+      1,
+      (magnifier ? length("--lg-glass-zoom") : undefined) ?? length("--lg-zoom") ?? 1,
+    ),
     saturation: Math.max(1, length("--lg-rim-saturation") ?? 1),
-    dispersion: clamp(length("--lg-dispersion") ?? 0, 0, 1),
+    dispersion:
+      split !== undefined ? clamp(split, 0, 3) : clamp(length("--lg-dispersion") ?? 0, 0, 1),
     faceSaturation: Math.max(0, length("--lg-saturation") ?? 1.5),
     lightIntensity: length("--lg-light-intensity"),
     lightAngle: length("--lg-light-angle") ?? 0,
@@ -1033,9 +1046,26 @@ function refract(
   surface?.addEventListener("transitionend", radiusEnd);
   surface?.addEventListener("transitioncancel", radiusEnd);
   // A theme change invalidates an in-flight encode before it can paint stale pixels.
+  const adjustable = element.hasAttribute("data-lenso-magnifier");
+  const recipe = () => {
+    const style = getComputedStyle(element);
+    return ["depth", "bend", "dispersion", "zoom"]
+      .map((key) => style.getPropertyValue("--lg-glass-" + key))
+      .join("|");
+  };
+  let previousRecipe = adjustable ? recipe() : "";
   const themes =
-    getComputedStyle(element).getPropertyValue("--lg-material").trim() === "apple"
-      ? new MutationObserver(() => {
+    adjustable || getComputedStyle(element).getPropertyValue("--lg-material").trim() === "apple"
+      ? new MutationObserver((records) => {
+          if (adjustable) {
+            const next = recipe();
+            if (
+              previousRecipe === next &&
+              records.every((record) => record.attributeName === "style")
+            )
+              return;
+            previousRecipe = next;
+          }
           paintRim();
           if (nearViewport) refreshMaterial();
           schedule(false, true);
@@ -1044,7 +1074,7 @@ function refract(
   for (let node: HTMLElement | null = element; node && themes; node = node.parentElement)
     themes.observe(node, {
       attributes: true,
-      attributeFilter: ["class", "data-theme"],
+      attributeFilter: adjustable ? ["class", "style", "data-theme"] : ["class", "data-theme"],
     });
   return () => {
     disposed = true;
@@ -1099,7 +1129,10 @@ function attachOptics(
 ): () => void {
   const native = refractsBackdrop();
   // Native WebKit paint avoids rebuilding marked page content on control changes.
-  const nativeBlur = !native && /AppleWebKit\//.test(navigator.userAgent);
+  const nativeBlur =
+    !native &&
+    /AppleWebKit\//.test(navigator.userAgent) &&
+    !element.hasAttribute("data-lenso-magnifier");
   let ownedBackdrop: ReturnType<GlassBackdropSource>;
   if (backdropSource && liveBackdrop && !selection && !liveGeometry) {
     try {

@@ -21,6 +21,10 @@ The optical field equations extracted from `refraction.ts` into
 `packages/glass/src/fusion-gpu.ts` retain the same notice; the worker
 transport and shared preparation lifecycle are Lenso adaptations.
 
+The magnifier controls, demo ranges and keyboard steps adapt the
+[Glisse lens example](https://github.com/0kzh/glisse/blob/a692109f74b993beedf9168ed447d4084237d1dd/site/src/examples/lens.tsx)
+under the same MIT notice. Lenso fits these settings to its own optical maps.
+
 The optional clear/tinted endpoint colors in `packages/glass/src/preferences.ts`
 are adapted from [Glisse, iOS 27 branch](https://github.com/onlymoein/glisse/tree/ffa175b5df1e9c7d34ffb92af71693a0cc8ccf5e),
 under the same MIT notice. The interpolation and React preference ownership are

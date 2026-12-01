@@ -11,6 +11,8 @@ const clamp = (value: number, min: number, max: number) => Math.min(max, Math.ma
 export interface Shape {
   anchorEdge?: boolean;
   edgeStrength?: number;
+  /** Signed edge displacement as a fraction of bevel width (Glisse lens tuning). */
+  bend?: number | undefined;
   bezel: number | undefined;
   thickness: number | undefined;
   level: number;
@@ -349,7 +351,7 @@ export async function maps(
     displacement,
     highlight,
     zoom: zoomMap ? { map: zoomMap, scale: 2 * reach * (1 - 1 / shape.zoom) } : undefined,
-    scale: maximum * 2 * shape.level,
+    scale: shape.bend === undefined ? maximum * 2 * shape.level : bezel * shape.bend,
     contour,
     shade,
     silhouette,

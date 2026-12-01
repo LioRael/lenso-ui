@@ -201,7 +201,7 @@ async function renderer() {
     encodingContext.putImageData(new ImageData(bytes, pixelWidth, pixelHeight), 0, 0);
     return {
       source: await encodeCanvas(encoding),
-      scale: maximum * 2 * shape.level,
+      scale: shape.bend === undefined ? maximum * 2 * shape.level : bezel * shape.bend,
       corrected,
     };
   };

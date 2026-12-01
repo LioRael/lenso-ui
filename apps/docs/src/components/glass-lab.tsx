@@ -6,6 +6,7 @@ import * as stylex from "@stylexjs/stylex";
 import { Button, GlassButton, GlassContainer, Link, Menu, Slider, ThemeScope } from "@lenso/ui";
 import { Heart, Plus, Sliders } from "@gravity-ui/icons";
 import { glassLab as s } from "@/styles/glass-lab.stylex";
+import { GlassLensLab } from "./glass-lens-lab";
 
 function Piece({
   children,
@@ -247,6 +248,7 @@ export function GlassLab({ locale }: { locale: "en" | "cn" }) {
             </output>
           </aside>
         </div>
+        <GlassLensLab cn={cn} />
       </main>
     </ThemeScope>
   );

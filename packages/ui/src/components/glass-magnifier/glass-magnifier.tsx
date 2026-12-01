@@ -41,6 +41,7 @@ export function GlassMagnifier({
     <Glass
       {...props}
       ref={combinedRef}
+      data-lenso-magnifier=""
       data-lenso-slot={props["data-lenso-slot"] ?? "glass-magnifier"}
       xstyle={[glassMagnifierStyles.root, draggable && glassMagnifierStyles.draggable, xstyle]}
     />
