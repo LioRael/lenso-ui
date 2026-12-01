@@ -2,20 +2,15 @@ import type { ComponentType, CSSProperties, ReactNode } from "react";
 import * as stylex from "@stylexjs/stylex";
 import { source, type Locale } from "@/lib/source";
 import { styles, codeStyles } from "@lenso/docs/presentation";
-import liveManifest from "@/demos/live-manifest.json";
 import { DeferredExampleSource, type ExampleSourceFile } from "./deferred-example-source";
 import { ClientPreview } from "./client-preview";
 import { VisiblePreview } from "./visible-preview";
-import { resolveDemo, type DemoManifest } from "@/lib/demo-locale";
+import type { resolveDemo } from "@/lib/demo-locale";
 import { ComponentExampleFrame, ScrollableExampleScene } from "./component-example-frame";
 
-const live = liveManifest as DemoManifest;
+type DemoStatus = NonNullable<ReturnType<typeof resolveDemo>>["status"];
 
-function LocaleNotice({
-  status,
-}: {
-  status: NonNullable<ReturnType<typeof resolveDemo>>["status"] | undefined;
-}) {
+function LocaleNotice({ status }: { status: DemoStatus | undefined }) {
   const messages = {
     "local-adaptation": null,
     "english-fallback": "此预览复用英文版适配，不代表中文源示例已完成本地实现。",
@@ -81,6 +76,7 @@ export function ComponentPreview({
   description,
   style,
   Preview,
+  status,
   loadFiles,
   children,
 }: {
@@ -95,12 +91,12 @@ export function ComponentPreview({
   description?: string;
   style?: Pick<CSSProperties, "contain">;
   Preview?: ComponentType;
+  status?: DemoStatus | undefined;
   loadFiles?: () => Promise<ExampleSourceFile[]>;
   children?: ReactNode;
 }) {
   const example = source.examples[locale][name] ?? null;
-  const resolved = resolveDemo(live, name, locale);
-  if (resolved && !Preview && children === undefined)
+  if (status && !Preview && children === undefined)
     throw new Error(
       `Missing page-local live preview "${name}" (${locale}). Regenerate docs documents and inject this page's ComponentPreview override into getMDXComponents.`,
     );
@@ -116,13 +112,13 @@ export function ComponentPreview({
       )}
     >
       {description && <p {...stylex.props(styles.sourceNotice)}>{description}</p>}
-      <LocaleNotice status={resolved?.status} />
+      <LocaleNotice status={status} />
       <ComponentExampleFrame
         defaultView={defaultView}
         name={name}
         locale={locale}
         preview={
-          resolved ? (
+          status ? (
             <PreviewScene
               align={align}
               minHeight={minHeight}

@@ -305,9 +305,11 @@ export function PageStory({locale, loadFiles, scenarios}: {locale: "en" | "cn"; 
     const identities = new Map<string, number>();
     const wrappers: string[] = [];
     const entries: string[] = [];
+    const statuses: Record<string, string> = {};
     for (const name of names) {
       const resolved = resolveDemo(manifest, name, page.locale);
       if (!resolved) continue;
+      statuses[name] = resolved.status;
       const file = resolved.file;
       exampleSources[name] = (await sourcesFor(file)).map(({ file, code }) => ({
         name: file,
@@ -396,13 +398,14 @@ ${
   names.length
     ? `import type {ComponentProps,ComponentType} from "react";
 import {ComponentPreview} from ${JSON.stringify(relativeImport(server, "src/components/component-preview"))};
-const demos:Record<string,ComponentType>={${entries.join(",")}};`
+const demos:Record<string,ComponentType>={${entries.join(",")}};
+const statuses:Record<string,ComponentProps<typeof ComponentPreview>["status"]>=${JSON.stringify(statuses)};`
     : ""
 }
 ${names.length || storyClient ? `const loadSources=()=>import(${JSON.stringify(relativeImport(server, sourcesFile))});` : ""}
 const overrides={
 ${extensions.join(",\n")}${extensions.length && names.length ? "," : ""}
-${names.length ? `ComponentPreview:(props:ComponentProps<typeof ComponentPreview>)=><ComponentPreview {...props} locale=${JSON.stringify(page.locale)} Preview={demos[props.name]} loadFiles={()=>loadSources().then(module=>module.examples[props.name]?.()??[])}/>` : ""}
+${names.length ? `ComponentPreview:(props:ComponentProps<typeof ComponentPreview>)=><ComponentPreview {...props} locale=${JSON.stringify(page.locale)} Preview={demos[props.name]} status={statuses[props.name]} loadFiles={()=>loadSources().then(module=>module.examples[props.name]?.()??[])}/>` : ""}
 };
 export function getComponents(){return getMDXComponents(${JSON.stringify(page.locale)},overrides);}
 `,
