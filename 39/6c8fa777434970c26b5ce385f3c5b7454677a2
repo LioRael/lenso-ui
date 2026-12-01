@@ -1,0 +1,33 @@
+packages/glass/src/motion/label-refraction.ts
+  s_22a23ac556190c::t_63ed68599fc155 2,17-30
+  s_22a23ac556190c::t_4fff241b34f436 31-33
+packages/glass/src/motion/tab-bar-motion.ts
+  s_22a23ac556190c::t_63ed68599fc155 5,10,114
+packages/glass/README.md
+  s_22a23ac556190c::t_94bf0c5a883638 184-189
+THIRD_PARTY_NOTICES.md
+  s_22a23ac556190c::t_e7e746ff653164 28-31
+packages/glass/src/control-lens.ts
+  s_22a23ac556190c::t_63ed68599fc155 100-101,521,783,786,793-794,802,806-811,813,828,864,877,1115,1172,1180
+  s_22a23ac556190c::t_e7e746ff653164 787-792
+.changeset/tab-bar-lifted-optics.md
+  s_22a23ac556190c::t_5e31071cbee126 1-5
+apps/docs/test/tab-bar-motion.mjs
+  s_22a23ac556190c::t_b47e5f4d1403af 65-79
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "396c8fa777434970c26b5ce385f3c5b7454677a2",
+  "prompts": {},
+  "sessions": {
+    "s_22a23ac556190c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23116-8e2d-7940-abfe-92c5d4418559",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "LioRael <leo@lenso.dev>"
+    }
+  }
+}
