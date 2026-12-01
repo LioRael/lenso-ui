@@ -71,7 +71,14 @@ for (const [name, engine] of [
           lightPixels,
         };
       });
-      assert.equal(state.size, "1");
+      // The shared plane uses member height for its light tone and the large-surface dark tone.
+      const memberHeight = await page
+        .getByRole("button", { name: "拖动添加按钮", exact: true })
+        .evaluate((e) => e.offsetHeight);
+      assert.equal(
+        Number(state.size),
+        theme === "light" ? Math.min(1, Math.max(0, (memberHeight - 60) / 60)) : 1,
+      );
       assert.equal(state.transfer, "linear");
       assert.equal(state.shade, false);
       assert.equal(state.shadowVisible, "visible");
