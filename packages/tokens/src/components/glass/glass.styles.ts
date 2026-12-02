@@ -14,6 +14,7 @@ export const glassStyles = stylex.create({
     backgroundColor: "transparent",
   },
   optics: {
+    isolation: { default: null, ':is([data-copy="image"])': "isolate" },
     color: { default: null, ":is([data-lenso-glass-opaque])": "var(--lenso-label-primary)" },
     backgroundImage:
       "var(--lenso-fusion-rim, var(--lg-rim, none)), var(--lenso-fusion-preference-paint, var(--lenso-glass-preference-paint, none))",
@@ -81,6 +82,18 @@ export const glassStyles = stylex.create({
     maskRepeat: "no-repeat",
     maskSize: "100% 100%",
     zIndex: -1,
+  },
+  textureOutput: {
+    // WebKit can composite the changing bitmap independently of the live blur and static rim.
+    willChange: "transform",
+    position: "absolute",
+    inset: 0,
+    width: "100%",
+    height: "100%",
+    pointerEvents: "none",
+    borderRadius: "inherit",
+    zIndex: -1,
+    maskSize: "100% 100%",
   },
   copySurface: { width: "100%", height: "100%" },
   copyViewport: { position: "absolute", overflow: "hidden", contain: "paint" },

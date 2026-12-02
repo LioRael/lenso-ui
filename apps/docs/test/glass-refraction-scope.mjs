@@ -69,6 +69,38 @@ for (const engine of [chromium, webkit]) {
           getComputedStyle(lens.firstElementChild).maskImage.includes("data:image/svg+xml"),
         await inner.elementHandle(),
       );
+      const hasWebGL = await page.evaluate(
+        () => !!document.createElement("canvas").getContext("webgl2"),
+      );
+      const expectTextureColor = async (channel) =>
+        page.waitForFunction(
+          ({ lens, channel }) => {
+            const canvas = lens.querySelector("canvas[data-glass-renderer]");
+            if (!canvas || canvas.hidden) return false;
+            const ctx = canvas.getContext("2d");
+            const pixel = ctx.getImageData(canvas.width >> 1, canvas.height >> 1, 1, 1).data;
+            return pixel[3] > 240 && pixel[channel] > pixel[2 - channel] + 20;
+          },
+          { lens: await inner.elementHandle(), channel },
+        );
+      if (hasWebGL) {
+        const output = inner.locator("canvas[data-glass-renderer='texture-rim']");
+        await output.waitFor({ state: "attached" });
+        await scene.evaluate((node) => {
+          node.style.backgroundColor = "rgb(250, 0, 0)";
+        });
+        await expectTextureColor(0);
+        // A promoted output should stop compositing offscreen and resume with the latest paint.
+        await scene.evaluate((node) => {
+          node.parentElement.style.transform = "translateY(-200vh)";
+        });
+        await page.waitForFunction((node) => node.hidden, await output.elementHandle());
+        await scene.evaluate((node) => {
+          node.style.backgroundColor = "rgb(0, 0, 250)";
+          node.parentElement.style.transform = "";
+        });
+        await expectTextureColor(2);
+      }
       await inner.evaluate((node) => {
         node.textContent = "Updated foreground";
       });
@@ -110,6 +142,37 @@ for (const engine of [chromium, webkit]) {
           getComputedStyle(lens).backdropFilter === "none",
         await inner.elementHandle(),
       );
+      if (hasWebGL) {
+        await canvas.evaluate((node) => {
+          const image = new Image();
+          image.dataset.testid = "backdrop-image";
+          image.setAttribute("data-lenso-backdrop", "");
+          image.style.cssText = node.style.cssText;
+          node.replaceWith(image);
+        });
+        const image = page.getByTestId("backdrop-image");
+        // A new src can report complete before WebKit can upload its decoded pixels.
+        for (const [color, channel] of [
+          ["red", 0],
+          ["blue", 2],
+        ]) {
+          await image.evaluate((node, color) => {
+            const pixels = document.createElement("canvas");
+            pixels.width = pixels.height = 80;
+            const context = pixels.getContext("2d");
+            context.fillStyle = color;
+            context.fillRect(0, 0, 80, 80);
+            node.src = pixels.toDataURL();
+            return node.decode();
+          }, color);
+          await expectTextureColor(channel);
+        }
+        await image.evaluate((node) => node.removeAttribute("data-lenso-backdrop"));
+        await page.waitForFunction(
+          (lens) => !lens.hasAttribute("data-copy"),
+          await inner.elementHandle(),
+        );
+      }
       console.log(
         "webkit: late DOM mark, live center, canvas replacement, repaint and unmark passed",
       );
