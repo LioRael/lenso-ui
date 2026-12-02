@@ -1,5 +1,13 @@
 # @lenso/glass
 
+## 0.3.1
+
+### Patch Changes
+
+- 287f6db: Share marked backdrop textures across ordinary WebKit glass surfaces and draw image refraction on high-density displays. The output canvas composites independently during motion, and visible lenses reuse the initial background capture.
+- Updated dependencies [287f6db]
+  - @lenso/tokens@0.12.1
+
 ## 0.3.0
 
 ### Minor Changes
