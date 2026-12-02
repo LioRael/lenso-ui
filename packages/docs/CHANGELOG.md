@@ -1,5 +1,14 @@
 # @lenso/docs
 
+## 0.4.1
+
+### Patch Changes
+
+- Updated dependencies [287f6db]
+  - @lenso/glass@0.3.1
+  - @lenso/tokens@0.12.1
+  - @lenso/ui@0.12.1
+
 ## 0.4.0
 
 ### Minor Changes
