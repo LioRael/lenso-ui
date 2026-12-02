@@ -60,7 +60,7 @@ export function watchCopy(element: HTMLElement, update: (active: boolean) => voi
 
 // The part of an element that can be seen, cut down by every ancestor that
 // clips its overflow (a large image inside a small scroller shows only the scroller).
-function visibleBox(element: HTMLElement, reads?: BackdropReads): DOMRect {
+export function visibleBox(element: HTMLElement, reads?: BackdropReads): DOMRect {
   let { left, top, right, bottom } = reads?.box(element) ?? element.getBoundingClientRect();
   for (
     let node = element.parentElement;
@@ -463,7 +463,7 @@ function copyOf(source: HTMLElement, reads: BackdropReads): Copy {
 // over the live backdrop.
 // Feather the displaced rim into live page paint. A hard inner clip leaves a visible seam
 // over text because the browser and the replayed material compose their frost differently.
-function rimMask(width: number, height: number, radius: number, edge: number) {
+export function rimMask(width: number, height: number, radius: number, edge: number) {
   const inset = Math.min(edge * 0.55, width / 2, height / 2);
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}">
     <filter id="f" filterUnits="userSpaceOnUse" x="0" y="0" width="${width}" height="${height}"><feGaussianBlur stdDeviation="${edge * 0.16}"/></filter>
@@ -502,6 +502,29 @@ export function copyBackdrop(
       inputOverlay,
       rimOnly,
     );
+  if (
+    !nativeFallback &&
+    !clipMask &&
+    !inputOverlay &&
+    !onReady &&
+    element.hasAttribute("data-lenso-live-glass") &&
+    (source instanceof HTMLImageElement || rimOnly)
+  ) {
+    let disposed = false;
+    let release: (() => void) | undefined;
+    void import("./marked-texture.js").then(
+      ({ attachMarkedTexture }) => {
+        if (!disposed) release = attachMarkedTexture(element, source, attach);
+      },
+      () => {
+        if (!disposed) release = attach();
+      },
+    );
+    return () => {
+      disposed = true;
+      release?.();
+    };
+  }
   return nativeFallback ? watchNativeBackdropCandidate(element, attach) : attach();
 }
 

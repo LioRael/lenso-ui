@@ -556,6 +556,9 @@ export function observeBackdrop(
       schedule();
     },
     visible(active) {
+      // Registration already schedules the first paint. IntersectionObserver can
+      // confirm it immediately for every lens over the same marked source.
+      if (client.active === active) return;
       client.active = active;
       client.dirty = client.geometry = true;
       if (active) source.styles = true;
