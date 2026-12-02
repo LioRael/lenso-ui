@@ -1,0 +1,43 @@
+.changeset/shared-marked-textures.md
+  s_22a23ac556190c::t_e000e3cd9ef234 6
+  s_22a23ac556190c::t_17883dfee0bfb3 1-5
+apps/docs/test/glass-refraction-scope.mjs
+  s_22a23ac556190c::t_c495dc5ce94674 72-74,86-91,94,99,101,103
+  s_22a23ac556190c::t_9241fa4bd6b0b2 149
+  s_22a23ac556190c::t_33620d0033ffb2 75-78,80-85,92,102,145-148,150-175
+  s_22a23ac556190c::t_e000e3cd9ef234 79,93,95-98,100
+packages/glass/src/marked-texture-shader.ts
+  s_22a23ac556190c::t_0ef9ab61813081 1-65,74-94
+  s_22a23ac556190c::t_91c370a0ae74f3 66-73
+packages/glass/src/marked-texture.ts
+  s_22a23ac556190c::t_9241fa4bd6b0b2 278
+  s_22a23ac556190c::t_89fbf318c4ef8c 1-277,279-403
+packages/glass/src/marked-texture-source.ts
+  s_22a23ac556190c::t_0ef9ab61813081 1-119,123-128,131-157,160-164,166-171,173,175-199,201-232,234-258
+  s_22a23ac556190c::t_ab152f27c07de9 120-122,200
+  s_22a23ac556190c::t_84c49d72061a0c 129-130,158-159,165,172,174,233
+THIRD_PARTY_NOTICES.md
+  s_22a23ac556190c::t_63fccc3a2a6078 28-31
+packages/glass/src/backdrop-scheduler.ts
+  s_22a23ac556190c::t_aa0ddcef4ec30d 559-561
+packages/glass/src/backdrop.ts
+  s_22a23ac556190c::t_6e6a95029aefdc 63,466,505-527
+packages/tokens/src/components/glass/glass.styles.ts
+  s_22a23ac556190c::t_80e71e344fa033 17,86-97
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "847a176dc7c54fe2852ffcd6e7278560bda68189",
+  "prompts": {},
+  "sessions": {
+    "s_22a23ac556190c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23116-8e2d-7940-abfe-92c5d4418559",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "LioRael <leo@lenso.dev>"
+    }
+  }
+}
