@@ -134,6 +134,7 @@ export function useDocumentationSearchTrigger() {
       if (node) registry?.current.add(node);
       previous.current = node;
     },
+    // oxlint-disable-next-line react/preserve-manual-memoization -- The registry ref is stable; its contents are read only in the DOM ref callback.
     [registry],
   );
   return {

@@ -19,7 +19,7 @@ directory convention. Both modes identify removed Lenso imports and
 Tailwind runtime imports. Type-only imports are not runtime violations.
 
 The module uses the existing `packages/devtools/src/parser.ts` parser and runtime
-reference implementation. It complements oxlint and browser tests; it does not
+reference implementation. It complements Bun lint and browser tests; it does not
 maintain a reconstruction inventory.
 
 StyleX checks support direct default/namespace import bindings, direct

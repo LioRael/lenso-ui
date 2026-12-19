@@ -17,12 +17,11 @@
       "@types/react-dom": "19.3.0",
       "next": "16.4.6",
       "oxfmt": "0.78.0",
-      "oxlint": "1.93.0",
       "react": "19.3.1",
       "react-dom": "19.3.1",
       "tsdown": "0.23.7",
       "turbo": "2.11.10",
-      "typescript": "7.0.2",
+      "typescript": "7.1.2",
       "vite": "8.3.7"
     }
   },
@@ -41,7 +40,7 @@
     "dev:storybook": "bun run --filter @lenso/storybook dev",
     "format": "bun --bun oxfmt --config .oxfmtrc.json --ignore-path .oxfmtignore .",
     "format:check": "bun --bun oxfmt --config .oxfmtrc.json --ignore-path .oxfmtignore --check .",
-    "lint": "bun --bun oxlint --config .oxlintrc.json --ignore-path .oxlintignore --deny-warnings .",
+    "lint": "bun lint --no-script --config .oxlintrc.json --ignore-path .oxlintignore --deny-warnings .",
     "test": "bun run test:repo && turbo run test --concurrency=1 --cache=",
     "test:docs-framework": "turbo run build --filter=@lenso/docs-starter --filter=create-lenso-docs && bun run --filter @lenso/docs test && bun run --filter create-lenso-docs test && bun test --timeout 180000 tests/consumer/docs-consumer.test.ts",
     "test:production": "bun test --timeout 180000 tests/consumer/*.test.ts && bun run --filter @lenso/ui-docs test:stylex-artifacts && turbo run build --filter=@lenso/docs-starter",
@@ -66,7 +65,6 @@
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "oxfmt": "catalog:",
-    "oxlint": "catalog:",
     "playwright": "1.65.0",
     "react": "catalog:",
     "react-dom": "catalog:",
@@ -78,7 +76,7 @@
     "@types/node": "26.6.6"
   },
   "engines": {
-    "bun": ">=1.4.4"
+    "bun": ">=1.5.0"
   },
-  "packageManager": "bun@1.4.4"
+  "packageManager": "bun@1.5.0"
 }

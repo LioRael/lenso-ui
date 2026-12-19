@@ -176,6 +176,7 @@ export function createReactiveHooks(cell: <T>(initial: T) => Cell<T>, watch: Wat
       const root = document.documentElement;
       if (previous) root.classList.remove(previous);
       root.classList.add(value);
+      // oxlint-disable-next-line react/immutability -- This watch callback intentionally updates the document theme outside render.
       root.dataset["theme"] = value;
       previous = value;
     });

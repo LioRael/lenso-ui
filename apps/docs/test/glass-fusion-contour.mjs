@@ -30,6 +30,36 @@ try {
         });
         const errors = [];
         page.on("pageerror", (error) => errors.push(error.message));
+        // Count only this fixture size and print the counters only on failure.
+        await page.addInitScript((memberCount) => {
+          const counters = (window.__contourProbe = { sent: 0, received: 0, errors: 0 });
+          if (typeof Worker === "undefined") return;
+          const tracked = new WeakMap();
+          const post = Worker.prototype.postMessage;
+          Worker.prototype.postMessage = function (message, ...options) {
+            if (
+              message?.input?.shape?.materialSurface === "group" &&
+              message.input.shapes?.length === memberCount
+            ) {
+              let pending = tracked.get(this);
+              if (!pending) {
+                const ids = new Set();
+                pending = ids;
+                tracked.set(this, ids);
+                this.addEventListener("message", ({ data }) => {
+                  if (ids.delete(data?.id)) {
+                    counters.received++;
+                    if (data.error !== undefined) counters.errors++;
+                  }
+                });
+                this.addEventListener("error", () => counters.errors++);
+              }
+              pending.add(message.id);
+              counters.sent++;
+            }
+            return post.call(this, message, ...options);
+          };
+        }, count);
         await page.goto(`${base}/cn/glass-lab`);
         await page.waitForLoadState("networkidle");
         await page.evaluate(
@@ -77,9 +107,16 @@ try {
         });
         const moving = await page.evaluate(async () => {
           const root = document.querySelector('[data-case="fusion"]');
+          const surface = root.querySelector("[data-lenso-glass-fusion]");
           const edge = root.querySelector("[data-lenso-glass-outline]");
           const members = [...root.querySelectorAll("button")];
           const put = CanvasRenderingContext2D.prototype.putImageData;
+          const workerStart = { ...window.__contourProbe };
+          const backendStart = surface.getAttribute("data-lenso-fusion-contour-compute");
+          let previousWidth = surface.style.width;
+          let geometryChanges = 0;
+          let ticks = 0;
+          let maxTickGap = 0;
           let commits = 0;
           CanvasRenderingContext2D.prototype.putImageData = function (...args) {
             if (this.canvas === edge) {
@@ -89,9 +126,17 @@ try {
           };
           try {
             const start = performance.now();
+            let previousTick = start;
             await new Promise((resolve) => {
               const tick = (now) => {
+                maxTickGap = Math.max(maxTickGap, now - previousTick);
+                previousTick = now;
                 if (now - start >= 2000) return resolve();
+                ticks++;
+                if (surface.style.width !== previousWidth) {
+                  geometryChanges++;
+                  previousWidth = surface.style.width;
+                }
                 const width = 88 + 24 * Math.sin((now - start) / 160);
                 for (const member of members) {
                   member.style.transition = "none";
@@ -101,7 +146,19 @@ try {
               };
               requestAnimationFrame(tick);
             });
-            return { commits };
+            const worker = window.__contourProbe;
+            return {
+              commits,
+              ticks,
+              maxTickGapMs: Math.round(maxTickGap),
+              geometryChanges,
+              backendStart,
+              backendEnd: surface.getAttribute("data-lenso-fusion-contour-compute"),
+              canvasReplaced: edge !== root.querySelector("[data-lenso-glass-outline]"),
+              workerSent: worker.sent - workerStart.sent,
+              workerReceived: worker.received - workerStart.received,
+              workerErrors: worker.errors - workerStart.errors,
+            };
           } finally {
             CanvasRenderingContext2D.prototype.putImageData = put;
             for (const member of members) {
@@ -110,7 +167,10 @@ try {
             }
           }
         });
-        assert.ok(moving.commits > 1, `${name}/${count}: contour froze during continuous motion`);
+        assert.ok(
+          moving.commits > 1,
+          `${name}/${count}: contour froze during continuous motion ${JSON.stringify({ ...moving, errors: errors.slice(0, 5) })}`,
+        );
         console.log(`${name}/${count}: continuous-motion commits=${moving.commits}`);
         await page.evaluate(() => {
           window.__frames = [];

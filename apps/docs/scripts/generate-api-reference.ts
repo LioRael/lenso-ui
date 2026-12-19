@@ -5,7 +5,7 @@ import {
   SymbolFlags,
   TypeFlags,
   type Type,
-} from "typescript/unstable/async";
+} from "typescript/async";
 import {
   SyntaxKind,
   isStringLiteral,
@@ -15,7 +15,7 @@ import {
   isImportDeclaration,
   type Node,
   type SignatureDeclaration,
-} from "typescript/unstable/ast";
+} from "typescript/ast";
 import { parse } from "@babel/parser";
 import type {
   ApiFamily,
@@ -81,7 +81,6 @@ export async function generateApiReference(directory = root, dependencyRoot = di
             module: "NodeNext",
             moduleResolution: "NodeNext",
             jsx: "react-jsx",
-            baseUrl: directory,
             paths: {
               "@lenso/tokens/*": [
                 path.join(directory, "packages/tokens/src/components/*/index.ts"),
@@ -104,13 +103,13 @@ export async function generateApiReference(directory = root, dependencyRoot = di
         }),
       );
     }
-    const snapshot = await api.updateSnapshot({
+    const snapshot = await api.createSnapshot({
       openProjects: [useLocalConfig ? localConfig : config],
     });
     try {
       const project = snapshot.getProjects()[0];
       if (!project) throw new Error("Cannot open the API reference TypeScript project.");
-      const { program, checker, emitter } = project;
+      const { program, checker } = project;
       const resolutionErrors = (await program.getSemanticDiagnostics()).filter((item) =>
         [2307, 7016, 2503, 2694].includes(item.code),
       );
@@ -314,7 +313,10 @@ export async function generateApiReference(directory = root, dependencyRoot = di
           );
           if (!signatureDeclaration)
             throw new Error(`${family}.${name}: signature could not be rendered.`);
-          const signatureText = (await emitter.printNode(signatureDeclaration)).replace(/;$/, "");
+          const signatureText = (await api.printer.printNode(signatureDeclaration)).replace(
+            /;$/,
+            "",
+          );
           const members = (
             await Promise.all(
               (await checker.getPropertiesOfType(type)).map(async (member) =>
