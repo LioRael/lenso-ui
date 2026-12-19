@@ -40,7 +40,7 @@
     "access": "public"
   },
   "scripts": {
-    "build": "bun run generate:theme && bun src/components/typography/generate-prose.ts && bun ./node_modules/tsdown/dist/run.mjs --config tsdown.config.ts && bun ./node_modules/typescript/bin/tsc -p tsconfig.build.json --declaration --emitDeclarationOnly --noEmit false --outDir dist && bun scripts/copy-css.ts",
+    "build": "bun run generate:theme && bun src/components/typography/generate-prose.ts && bun scripts/build-js.ts && bun ./node_modules/typescript/bin/tsc -p tsconfig.build.json --declaration --emitDeclarationOnly --noEmit false --outDir dist && bun scripts/copy-css.ts",
     "build:dev": "bun run generate:theme && bun src/components/typography/generate-prose.ts && bun ./node_modules/tsdown/dist/run.mjs --config tsdown.config.ts && bun scripts/copy-css.ts",
     "dev": "bun ./node_modules/tsdown/dist/run.mjs --config tsdown.config.ts --watch --no-clean",
     "test": "bun run generate:theme --check && bun src/components/typography/generate-prose.ts --check && bun test tests/*.test.ts",
