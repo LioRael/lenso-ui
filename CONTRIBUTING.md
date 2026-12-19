@@ -9,7 +9,7 @@ components directly; document public API changes and update their callers.
 Use compiled StyleX for component styling and native UI SDK contracts for
 all interactions. Date, time and color families compose native UI SDK parts
 around pure internationalized value/state models; do not restore React Aria
-interaction imports. Use oxlint and oxfmt.
+interaction imports. Use Bun lint and oxfmt.
 
 Preserve applicable copyright, license and modification notices for retained
 adaptations; see `THIRD_PARTY_NOTICES.md`. Preserve the MIT terms of the
@@ -30,7 +30,7 @@ against the current implementation.
 
 ## Verification
 
-Use Bun 1.4.4, as configured in `.mise.toml` and the root `package.json`.
+Use Bun 1.5.0, as configured in `.mise.toml` and the root `package.json`.
 Documentation hosts, preserved primitives and npm publishing tooling use Node 26.10.0.
 Install from the lockfile:
 

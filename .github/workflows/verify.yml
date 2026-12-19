@@ -29,7 +29,7 @@ jobs:
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 26.10.0
@@ -65,7 +65,7 @@ jobs:
         run: bash .github/scripts/setup-playwright-unzip.sh
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 26.10.0
@@ -140,7 +140,7 @@ jobs:
         run: bash .github/scripts/setup-playwright-unzip.sh
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
       - name: Look up a trusted exact-SHA candidate
         id: candidate
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -187,7 +187,7 @@ jobs:
         run: bash .github/scripts/setup-playwright-unzip.sh
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 26.10.0
@@ -260,7 +260,7 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         if: steps.current.outputs.deploy == 'true'
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
       - name: Deploy verified docs to the existing Cloudflare Pages project
         if: steps.current.outputs.deploy == 'true'
         run: bunx --bun wrangler@4.124.0 pages deploy apps/docs/out --project-name=lenso-ui --branch=main --commit-hash=${{ github.sha }}

@@ -438,7 +438,7 @@
   },
   "scripts": {
     "build": "bun -e 'import { rmSync } from \"node:fs\"; rmSync(\"dist\", { recursive: true, force: true });' && tsc -p tsconfig.json --noEmit false --declaration --outDir dist && cp ../../THIRD_PARTY_NOTICES.md dist/",
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "bun check --no-script -p tsconfig.json"
   },
   "dependencies": {
     "@lenso/glass": "workspace:*",

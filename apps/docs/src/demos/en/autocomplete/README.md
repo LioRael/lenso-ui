@@ -32,7 +32,7 @@ await proveAutocomplete(page, (name) => openDemo(name));
 await proveAutocompleteGeometry(page, (name) => openDemo(name));
 ```
 
-Use the workspace's Bun 1.4.4 toolchain and current built source.
+Use the workspace's Bun 1.5.0 toolchain and current built source.
 Results are run-specific ignored artifacts, not a source prerequisite or a
 frozen acceptance record. Deterministic asynchronous responses prove lifecycle
 handling, not external service uptime. These helpers do not certify upstream

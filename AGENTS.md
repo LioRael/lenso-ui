@@ -52,7 +52,7 @@ Use StyleX for Lenso appearance. Date, time and color families compose native co
 shell uses Fumadocs. Keep component appearance in its owning StyleX token maps
 and composition in its component family. Glass owns optical resource lifetime and shared motion mechanics. Shared helpers must preserve SDK props, refs,
 state and cancellation; keep one owner for each interaction. Use public package
-entries between packages. Use oxlint and oxfmt. Preserve existing copyright and
+entries between packages. Use Bun lint and oxfmt. Preserve existing copyright and
 license notices for retained adaptations; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 Before adding a test, identify the failure it catches and why existing coverage
