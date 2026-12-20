@@ -8,6 +8,7 @@ import { afterMenuPlacement } from "./menu-placement.js";
 import { holdPopupExit, finishPopupExit, cancelPopupExit } from "./popup-exit.js";
 import { assignRef } from "./ref.js";
 import { finishMenuPose, sampleMenu, type MenuPose } from "./menu-shape.js";
+import { menuOpeningExtent } from "./menu-curves.js";
 import { createMenuTimeline } from "./menu-timeline.js";
 import { iconMenuDurations, sampleIconMenu } from "./menu-icon-shape.js";
 
@@ -30,6 +31,7 @@ const part = (card: HTMLElement, family: PopupFamily, name: string) =>
 
 function present(
   card: HTMLElement,
+  target: DOMRect,
   trigger: HTMLElement,
   unmount: () => void,
   family: PopupFamily,
@@ -42,23 +44,27 @@ function present(
   if (!surface || !glyph || !content) return;
   const contour = createGlassContour(surface);
   const updateGlyph = () => {
-    glyph.replaceChildren(...[...trigger.childNodes].map((node) => node.cloneNode(true)));
-    for (const child of glyph.querySelectorAll("[id], [tabindex]")) {
+    // Cloning a canvas creates an empty bitmap. Keep the trigger's glass
+    // layers out of the glyph and strip duplicate IDs before insertion.
+    const decorations =
+      '[data-material-paint], [data-material-lens], [data-lenso-slot="glass-press-highlight"], [hidden], canvas[data-glass-renderer], canvas[data-lenso-live-rim]';
+    const copy = glyph.ownerDocument.createDocumentFragment();
+    for (const node of trigger.childNodes) {
+      if (node instanceof Element && node.matches(decorations)) continue;
+      copy.append(node.cloneNode(true));
+    }
+    for (const decoration of copy.querySelectorAll(decorations)) decoration.remove();
+    for (const child of copy.querySelectorAll("[id], [tabindex]")) {
       child.removeAttribute("id");
       child.removeAttribute("tabindex");
     }
-    for (const decoration of glyph.querySelectorAll(
-      '[data-material-paint], [data-material-lens], [data-lenso-slot="glass-press-highlight"], [hidden]',
-    ))
-      decoration.remove();
+    glyph.replaceChildren(copy);
   };
-  if (morph) updateGlyph();
   // The shell morphs inside the popup's layout box. The trigger moves independently.
   const source = trigger.getBoundingClientRect();
   const joined =
     trigger.closest('[data-lenso-glass-group]:not([data-lenso-glass-state="detached"])') !== null;
   const stableSource = trigger.matches('[data-lenso-slot="toolbar"]');
-  const target = card.getBoundingClientRect();
   let measuredBox = target;
   const from = { width: source.width, height: source.height };
   const iconOnly =
@@ -71,13 +77,14 @@ function present(
       Math.abs(source.width - source.height) <= 1 &&
       !trigger.querySelector('button, [role="button"]'));
   const circular = iconMenu && morph && !joined && !stableSource;
-  if (iconMenu) card.setAttribute("data-menu-motion", morph ? "icon" : "anchored");
-  const to = { width: card.offsetWidth, height: card.offsetHeight };
+  const destination = (width: number, height: number) => {
+    const size = { width, height };
+    return iconMenu ? size : { ...size, reserve: menuOpeningExtent(from, size) };
+  };
+  let to = destination(card.offsetWidth, card.offsetHeight);
   const start = { x: source.x - target.x, y: source.y - target.y };
-  const radius = parseFloat(getComputedStyle(card).borderTopLeftRadius);
-  const contentScale =
-    parseFloat(getComputedStyle(card).getPropertyValue("--lg-menu-content-start-scale")) || 0.5;
-  surface.style.setProperty("--lg-map-radius", `${radius}px`);
+  const cardStyle = getComputedStyle(card);
+  const radius = parseFloat(cardStyle.borderTopLeftRadius);
   const origin = { x: 0, y: 0 };
   const updateOrigin = () => {
     const centered = family === "menu" || !morph;
@@ -87,19 +94,14 @@ function present(
     card.style.setProperty("--lg-menu-origin", value);
     content.style.transformOrigin = value;
   };
-  updateOrigin();
   const mask = {
     previousOpacity: sourceMasks.get(trigger)?.previousOpacity ?? trigger.style.opacity,
     previousTransform: sourceMasks.get(trigger)?.previousTransform ?? trigger.style.transform,
   };
-  if (morph) {
-    sourceMasks.set(trigger, mask);
-    trigger.style.opacity = "var(--lg-menu-trigger-opacity, 1)";
-  }
-  let glyphBox: DOMRect;
-  const measureGlyph = () => {
-    const triggerStyle = getComputedStyle(trigger);
-    for (const name of [
+  const readGlyphStyle = (triggerStyle: CSSStyleDeclaration) => {
+    // getComputedStyle is live. Collect the trigger layout before mutating
+    // the glyph so that each copied property cannot force another style pass.
+    return [
       "font-family",
       "font-size",
       "font-weight",
@@ -126,25 +128,42 @@ function present(
       "white-space",
       "direction",
       "text-align",
-    ])
-      glyph.style.setProperty(name, triggerStyle.getPropertyValue(name));
+      "width",
+      "height",
+      "color",
+      "letter-spacing",
+    ].map((name) => [name, triggerStyle.getPropertyValue(name)] as const);
+  };
+  const prepareGlyph = (properties: ReturnType<typeof readGlyphStyle>) => {
+    updateGlyph();
+    for (const [name, value] of properties) glyph.style.setProperty(name, value);
     glyph.style.borderColor = "transparent";
-    glyph.style.width = triggerStyle.width;
-    glyph.style.height = triggerStyle.height;
     glyph.style.transformOrigin = "0 0";
     glyph.style.transform = "none";
-    glyphBox = glyph.getBoundingClientRect();
-    glyph.style.color = triggerStyle.color;
-    glyph.style.letterSpacing = triggerStyle.letterSpacing;
   };
-  if (morph) measureGlyph();
-  let leaving = false;
   let returnScale = 1,
     returnLift = 0;
   const previousTransform = mask.previousTransform;
-  const originalTransform =
-    previousTransform ||
-    (getComputedStyle(trigger).transform === "none" ? "" : getComputedStyle(trigger).transform);
+  const triggerStyle = getComputedStyle(trigger);
+  const transform = previousTransform || triggerStyle.transform;
+  const originalTransform = transform === "none" && !previousTransform ? "" : transform;
+  // Read the trigger before changing opacity and the inherited popup styles.
+  // Resolve glyph geometry after all initial style writes.
+  const glyphStyle = morph ? readGlyphStyle(triggerStyle) : undefined;
+  // Feedback measures the popup transform and any highlighted row. Do that
+  // while placement is clean, then batch the plate and glyph writes.
+  const disposeFeedback = presentMenuFeedback(card, family);
+  if (glyphStyle) prepareGlyph(glyphStyle);
+  if (iconMenu) card.setAttribute("data-menu-motion", morph ? "icon" : "anchored");
+  surface.style.setProperty("--lg-map-radius", `${radius}px`);
+  updateOrigin();
+  let glyphBox: DOMRect;
+  if (morph) {
+    sourceMasks.set(trigger, mask);
+    trigger.style.opacity = "var(--lg-menu-trigger-opacity, 1)";
+    glyphBox = glyph.getBoundingClientRect();
+  }
+
   const measureAnchor = () => {
     const anchor = trigger.getBoundingClientRect();
     const box = card.getBoundingClientRect();
@@ -161,22 +180,16 @@ function present(
       const width = card.offsetWidth;
       const height = card.offsetHeight;
       if (width > 0 && height > 0 && (width !== to.width || height !== to.height)) {
-        to.width = width;
-        to.height = height;
+        to = destination(width, height);
         updateOrigin();
       }
     }
   };
-  // UI SDK waits for popup animations on external controlled closes. Keep its exit
-  // pending until the geometry timeline finishes, without animating a CSS property.
-  const paintShape = (value: number, liquid?: MenuPose, finished = false) => {
-    const t = clamp(value),
-      settled = liquid ? finished && !leaving : t === 1;
-    const width = Math.max(0.01, liquid?.width ?? from.width + (to.width - from.width) * t);
-    const height = Math.max(0.01, liquid?.height ?? from.height + (to.height - from.height) * t);
-    const scale = Math.max(0.01, liquid?.zoom ?? contentScale + (1 - contentScale) * t);
-    const left = liquid?.left ?? start.x * (1 - t),
-      top = liquid?.top ?? start.y * (1 - t);
+  const paintPanel = (liquid: MenuPose, settled: boolean, leaving: boolean) => {
+    const width = Math.max(0.01, liquid.width);
+    const height = Math.max(0.01, liquid.height);
+    const scale = Math.max(0.01, liquid.zoom);
+    const { left, top, corner, lean, items } = liquid;
     const shiftX = iconMenu ? left + width / 2 - origin.x : 0;
     const shiftY = iconMenu
       ? top + height / 2 - origin.y
@@ -185,8 +198,10 @@ function present(
         : 0;
     const local = (edge: number, centre: number, shift = 0) =>
       centre + (edge - centre - shift) / scale;
-    surface.toggleAttribute("data-material-hidden", leaving && liquid?.opacity === 0);
-    const lean = liquid?.lean ?? 0;
+    // The first contour reads the lens layout. Use the sampled pose before
+    // changing transforms, clips and text styles on the same popup.
+    contour.paint(width, height, corner, settled ? { ...to, settled: true } : to);
+    surface.toggleAttribute("data-material-hidden", leaving && liquid.opacity === 0);
     const rotate = lean ? ` rotate(${lean}deg)` : "";
     const surfaceTurn = lean
       ? ` translate(${width / 2}px, ${height / 2}px)${rotate} translate(${-width / 2}px, ${-height / 2}px)`
@@ -194,34 +209,12 @@ function present(
     surface.style.transform = settled
       ? ""
       : `translate(${left}px, ${top}px)${surfaceTurn} scale(${width / to.width}, ${height / to.height})`;
-    const corner = liquid?.corner ?? Math.min(radius, width / 2, height / 2);
     const rx = `${(corner * to.width) / width}px`,
       ry = `${(corner * to.height) / height}px`;
     surface.style.borderRadius = settled ? "" : `${rx} / ${ry}`;
     // Fade the lens itself: ancestor opacity cuts off Chromium backdrop input.
-    writeStyle(surface, "--lg-menu-surface-opacity", String(liquid?.opacity ?? clamp(t / 0.2)));
-    if (sourceMasks.get(trigger) === mask)
-      writeStyle(
-        trigger,
-        "--lg-menu-trigger-opacity",
-        String(
-          liquid?.triggerOpacity ?? (family === "select" ? Number(t === 0) : 1 - clamp(t / 0.2)),
-        ),
-      );
-    if (liquid && !joined && sourceMasks.get(trigger) === mask) {
-      returnScale = Math.max(0.01, liquid.triggerScale);
-      returnLift = liquid.triggerLift;
-      if (returnScale !== 1 || returnLift !== 0)
-        writeStyle(
-          trigger,
-          "transform",
-          `${originalTransform} translateY(${returnLift}px) ${iconMenu ? "scale" : "scaleX"}(${returnScale})`,
-        );
-      else writeStyle(trigger, "transform", previousTransform);
-    }
-    const face = !morph
-      ? 0
-      : (liquid?.glyph ?? (family === "select" && t === 0 ? 0 : 1 - clamp(t / 0.45)));
+    writeStyle(surface, "--lg-menu-surface-opacity", String(liquid.opacity));
+    const face = morph ? liquid.glyph : 0;
     writeStyle(glyph, "opacity", String(face));
     // Return the unscaled selected label with its glass rather than above it.
     const glyphX = leaving || circular ? left + (width - from.width) / 2 : start.x;
@@ -238,29 +231,34 @@ function present(
       }
       writeStyle(glyph, "filter", `blur(${4 * (1 - face)}px)`);
     }
-    const items = liquid?.items ?? (leaving ? clamp((t - 0.55) / 0.45) : clamp((t - 0.15) / 0.6));
     writeStyle(content, "opacity", String(items));
     content.style.transform = settled
       ? ""
       : family === "menu" || !morph
         ? `translate(${shiftX}px, ${shiftY}px)${rotate} scale(${scale})`
         : `scale(${scale})`;
-    writeStyle(
-      content,
-      "filter",
-      settled || items <= 0 ? "" : `blur(${liquid?.blur ?? 6 * (1 - t)}px)`,
-    );
+    writeStyle(content, "filter", settled || items <= 0 ? "" : `blur(${liquid.blur}px)`);
     surface.toggleAttribute("data-material-resting", settled);
-    contour.paint(width, height, corner, to);
     content.style.clipPath = settled
       ? ""
       : `inset(${local(top, origin.y, shiftY)}px ${to.width - local(left + width, origin.x, shiftX)}px ${to.height - local(top + height, origin.y, shiftY)}px ${local(left, origin.x, shiftX)}px round ${corner / scale}px)`;
-    card.toggleAttribute("data-menu-morphing", liquid ? !finished : !settled && value !== 0);
-    if (leaving && (liquid ? finished : value === 0)) {
-      finishPopupExit(card);
-      unmount();
+  };
+  const paintTrigger = (liquid: MenuPose) => {
+    if (sourceMasks.get(trigger) !== mask) return;
+    writeStyle(trigger, "--lg-menu-trigger-opacity", String(liquid.triggerOpacity));
+    if (!joined) {
+      returnScale = Math.max(0.01, liquid.triggerScale);
+      returnLift = liquid.triggerLift;
+      if (returnScale !== 1 || returnLift !== 0)
+        writeStyle(
+          trigger,
+          "transform",
+          `${originalTransform} translateY(${returnLift}px) ${iconMenu ? "scale" : "scaleX"}(${returnScale})`,
+        );
+      else writeStyle(trigger, "transform", previousTransform);
     }
   };
+  let panelHidden = false;
   const shape = createMenuTimeline(
     (time, open) => {
       const source = { ...from, ...start };
@@ -277,8 +275,17 @@ function present(
       return family === "menu" ? finishMenuPose(pose, open, source, to, circular) : pose;
     },
     (pose, finished, open) => {
-      leaving = !open;
-      paintShape(pose.progress, pose, finished);
+      // Hide every layer once, then only the trigger rebounds. Keep sampling
+      // the live anchor so a reversal can resume at its current position.
+      const hidden = !open && pose.opacity === 0 && pose.items === 0 && pose.glyph === 0;
+      if (!hidden || !panelHidden) paintPanel(pose, finished && open, !open);
+      panelHidden = hidden;
+      paintTrigger(pose);
+      card.toggleAttribute("data-menu-morphing", !finished);
+      if (!open && finished) {
+        finishPopupExit(card);
+        unmount();
+      }
     },
     !morph || family === "select"
       ? { opening: iconMenuDurations.opening, closing: 299 }
@@ -287,13 +294,6 @@ function present(
         : undefined,
     measureAnchor,
   );
-  const motion = {
-    ...shape,
-    set(target: number, instant = false) {
-      leaving = target === 0;
-      shape.set(target, instant);
-    },
-  };
   let opened: boolean | undefined;
   const sync = () => {
     const next = card.hasAttribute("data-open") && !card.hasAttribute("data-ending-style");
@@ -303,10 +303,10 @@ function present(
       else holdPopupExit(card);
       opened = next;
       if (!next && family === "select" && morph) {
-        updateGlyph();
-        measureGlyph();
+        prepareGlyph(readGlyphStyle(getComputedStyle(trigger)));
+        glyphBox = glyph.getBoundingClientRect();
       }
-      motion.set(next ? 1 : 0);
+      shape.set(next ? 1 : 0);
     }
   };
   const observer = new MutationObserver(sync);
@@ -316,7 +316,6 @@ function present(
   });
   sync();
 
-  const disposeFeedback = presentMenuFeedback(card, family);
   return () => {
     observer.disconnect();
     card.removeAttribute("data-menu-plate-active");
@@ -426,6 +425,7 @@ export function useMenuPopupRef(
   morph: boolean,
   feedback = false,
   family: PopupFamily = "menu",
+  keepMounted = false,
 ) {
   const [element, setElement] = useState<HTMLDivElement | null>(null);
   useLayoutEffect(() => {
@@ -437,9 +437,13 @@ export function useMenuPopupRef(
     if (morph && !owner) return;
     let cleanup: (() => void) | undefined;
     let cancelPlacement = () => {};
-    const start = () => {
+    const stop = () => {
       cancelPlacement();
       cleanup?.();
+      cleanup = undefined;
+    };
+    const start = () => {
+      stop();
       const content = part(element, family, family === "select" ? "list" : "content");
       const surface = part(element, family, "surface");
       if (content) content.style.opacity = "0";
@@ -447,30 +451,39 @@ export function useMenuPopupRef(
         surface.style.setProperty("--lg-menu-surface-opacity", "0");
         surface.setAttribute("data-material-hidden", "");
       }
-      cancelPlacement = afterMenuPlacement(element, () => {
+      cancelPlacement = afterMenuPlacement(element, (box) => {
         cleanup = owner
-          ? present(element, owner, unmount, family, morph)
+          ? present(element, box, owner, unmount, family, morph)
           : presentAnchored(element, unmount, family);
       });
     };
-    // Select retains closed items for label resolution; remeasure each opening.
-    let opened = element.hasAttribute("data-open");
-    if (family === "menu" || opened) start();
-    const reopen =
-      family === "select"
-        ? new MutationObserver(() => {
-            const next = element.hasAttribute("data-open");
-            if (next && !opened && !element.hasAttribute("data-menu-morphing")) start();
-            opened = next;
-          })
-        : null;
-    reopen?.observe(element, { attributes: true, attributeFilter: ["data-open", "data-closed"] });
-    return () => {
-      reopen?.disconnect();
-      cancelPlacement();
-      cleanup?.();
+    if (family === "menu" && !keepMounted) {
+      start();
+      return stop;
+    }
+    // Retained menus have no geometry while hidden. Wait for the SDK to
+    // finish the exit before releasing the contour and trigger mask.
+    const select = family === "select";
+    const visible = () => (select ? element.hasAttribute("data-open") : !element.hidden);
+    let active = visible();
+    if (active) start();
+    const sync = () => {
+      const next = visible();
+      if (active === next) return;
+      active = next;
+      if (!next) {
+        if (!select) stop();
+      } else if (!select || !element.hasAttribute("data-menu-morphing")) start();
     };
-  }, [element, trigger, unmount, morph, feedback, family]);
+    const observer = new MutationObserver(sync);
+    observer.observe(element, {
+      attributeFilter: select ? ["data-open", "data-closed"] : ["hidden"],
+    });
+    return () => {
+      observer.disconnect();
+      stop();
+    };
+  }, [element, trigger, unmount, morph, feedback, family, keepMounted]);
   return useCallback(
     (node: HTMLDivElement | null) => {
       setElement(node);

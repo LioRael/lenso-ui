@@ -4,8 +4,11 @@ import { defineConfig } from "tsdown";
 export default defineConfig({
   entry: {
     index: "src/index.ts",
+    // Keep the synchronous GPU lens renderer out of ordinary glass imports.
+    "glass-scene": "src/glass-scene.ts",
     "motion/index": "src/motion/index.ts",
     "fusion/index": "src/fusion-entry.ts",
+    "scene-raster-worker": "src/scene-raster-worker.ts",
     "fusion-worker": "src/fusion-worker.ts",
     "fusion-contour-worker": "src/fusion-contour-worker.ts",
     "react/index": "src/react/index.ts",

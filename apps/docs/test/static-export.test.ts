@@ -18,3 +18,23 @@ test("static aliases use platform redirects and never contain another route's HT
   assert.ok(sitemap.includes("/en/docs/react/components/button"));
   assert.ok(!sitemap.includes("/docs/react/components/dropdown"));
 });
+
+// A page-specific preview can bypass the shared frame even when the glass lab
+// passes. Verify the actual exported examples in both locales, including new pages.
+test("component examples isolate backdrop discovery within their own preview", async () => {
+  const index: { pages: { locale: string; slug: string }[] } = JSON.parse(
+    await readFile(
+      path.resolve(import.meta.dirname, "../src/generated/lenso-docs-index.json"),
+      "utf8",
+    ),
+  );
+  const pages = index.pages.filter(({ slug }) => slug.startsWith("react/components/"));
+  assert.ok(pages.length > 0);
+  for (const { locale, slug } of pages) {
+    const html = await readFile(path.join(output, locale, "docs", slug, "index.html"), "utf8");
+    const scenes = html.match(/<section\b[^>]*\bdata-example-scene\b[^>]*>/g) ?? [];
+    assert.ok(scenes.length, `Missing example in ${locale}/${slug}`);
+    for (const scene of scenes)
+      assert.match(scene, /\bdata-lenso-glass-scope\b/, `${locale}/${slug}`);
+  }
+});

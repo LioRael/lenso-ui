@@ -17,7 +17,7 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) {
         const surface = document.querySelector(
           "[data-toolbar-detachable] [data-lenso-glass-fusion]",
         );
-        const copy = surface?.previousElementSibling;
+        const copy = surface?.querySelector("canvas[data-glass-renderer]");
         return (
           surface?.hasAttribute("data-lenso-fusion-field") &&
           !surface.hasAttribute("data-lenso-fusion-moving") &&
@@ -34,7 +34,7 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) {
         const buttons = [...group.querySelectorAll("[data-toolbar-item]")];
         const gaps = [];
         let animated = 0,
-          hidden = 0;
+          painted = 0;
         [...document.querySelectorAll("button")]
           .find((button) => button.textContent === label)
           .click();
@@ -52,7 +52,8 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) {
               );
             if (moving && now - started > 40) {
               animated++;
-              if (getComputedStyle(surface.previousElementSibling).display === "none") hidden++;
+              const output = surface.querySelector("canvas[data-glass-renderer]");
+              if (output && !output.hidden && output.width > 0) painted++;
             }
             if (now - started < 650) requestAnimationFrame(frame);
             else resolve();
@@ -62,7 +63,7 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) {
         const ordered = [...gaps].sort((a, b) => a - b);
         return {
           animated,
-          hidden,
+          painted,
           p95: ordered[Math.floor(ordered.length * 0.95)],
           slow: gaps.filter((gap) => gap > 32).length,
           retained: buttons.every((button) => button.isConnected),
@@ -70,12 +71,11 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) {
       }, action);
       assert.ok(result.animated > 0, `${name}: the real group transition must run`);
       assert.ok(result.retained, `${name}: motion must retain the controls`);
-      if (name === "webkit")
-        assert.equal(
-          result.hidden,
-          result.animated,
-          "Copied SVG refraction must not repaint throughout the morph",
-        );
+      assert.equal(
+        result.painted,
+        result.animated,
+        "the shared texture must stay visible through the morph",
+      );
       await resting();
       console.log(
         `${name}: ${action}, p95 ${result.p95.toFixed(1)}ms, ${result.slow} frames over 32ms; exact optics restored`,
@@ -93,11 +93,9 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) {
     await page.mouse.down();
     await page.mouse.move(box.x + box.width / 2 + 12, box.y + box.height / 2 + 6);
     await page.waitForTimeout(40);
-    if (name === "webkit")
-      assert.equal(
-        await group.locator("[data-lenso-glass-fusion]").getAttribute("data-lenso-fusion-moving"),
-        "",
-      );
+    assert.ok(
+      await group.locator("[data-lenso-glass-fusion] canvas[data-glass-renderer]").isVisible(),
+    );
     await page.mouse.up();
     await resting();
     await page.emulateMedia({ reducedMotion: "reduce" });

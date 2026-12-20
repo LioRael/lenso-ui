@@ -29,12 +29,24 @@ for (const [name, engine] of [
         await tint.press("Home");
       }
       if (appearance === "uniform") {
-        await page.locator("img[data-lenso-backdrop]").evaluate(async (image) => {
+        await page.locator("img[data-lenso-backdrop]:not([alt=''])").evaluate(async (image) => {
           image.src =
             'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="1000"><rect width="1000" height="1000" fill="gray"/></svg>';
           await image.decode();
         });
       }
+      await page.waitForFunction(() => {
+        const surface = document.querySelector("[data-lenso-glass-fusion]");
+        const c = surface?.querySelector("canvas[data-glass-renderer]");
+        return (
+          c &&
+          c.width === surface.offsetWidth &&
+          c.getContext("2d").getImageData(c.width >> 1, c.height >> 1, 1, 1).data[3] > 0
+        );
+      });
+      // Compare the same focus state before and during movement.
+      const moving = page.getByRole("button", { name: "拖动添加按钮", exact: true });
+      await moving.focus();
       await page.waitForTimeout(1000);
       const fixed = page.getByRole("button", { name: "拖动调整按钮", exact: true });
       const box = await fixed.boundingBox();
@@ -56,9 +68,7 @@ for (const [name, engine] of [
             );
         };
       });
-      const moving = page.getByRole("button", { name: "拖动添加按钮", exact: true });
       const initial = await moving.boundingBox();
-      await moving.focus();
       for (let i = 0; i < (appearance === "uniform" ? 2 : 6); i++)
         await moving.press(appearance === "uniform" ? "ArrowDown" : "ArrowUp");
       await page.waitForTimeout(80);

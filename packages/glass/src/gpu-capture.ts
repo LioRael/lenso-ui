@@ -1,3 +1,4 @@
+import { maskImage } from "./scene-css.js";
 import type { BackdropReads, BackdropChange } from "./backdrop-scheduler.js";
 
 export interface CaptureTile {
@@ -80,7 +81,7 @@ function paintTree(source: HTMLElement, reads: BackdropReads): Paint | undefined
       style.backdropFilter !== "none" ||
       style.mixBlendMode !== "normal" ||
       style.boxShadow !== "none" ||
-      style.maskImage !== "none" ||
+      maskImage(style) !== "none" ||
       style.clipPath !== "none" ||
       style.outlineStyle !== "none" ||
       style.backgroundBlendMode.split(",").some((value) => value.trim() !== "normal") ||

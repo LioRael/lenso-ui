@@ -98,9 +98,24 @@ test.each([false, true])(
         });
         node.getBoundingClientRect = () => new DOMRect(100, 100, width, height);
       }
+      // Include the placement frame. Reading again after writing the
+      // parent scale can force a layout even when the title looks correct.
+      let reads = 0;
+      const rect = popup.getBoundingClientRect;
+      popup.getBoundingClientRect = () => {
+        reads++;
+        return rect.call(popup);
+      };
       await act(() => {
-        for (let i = 0; i < 8; i++) frames();
+        for (let i = 0; i < 8; i++) {
+          reads = 0;
+          frames();
+          // The first pose must reuse the collision-checked box. Later frames
+          // must still follow the live popup rather than retaining that box.
+          if (!reduced) expect(reads).toBe(1);
+        }
       });
+      popup.getBoundingClientRect = rect;
       expect(heading.style.opacity).toBe("1");
       if (!reduced) {
         expect(heading.style.transform).not.toBe("");
@@ -109,6 +124,7 @@ test.each([false, true])(
         // A narrower child row must not enlarge the source glyphs horizontally.
         const scale = heading.style.transform.match(/scale\(([^,]+),/)!;
         expect(Number(scale[1])).toBeLessThanOrEqual(1);
+        expect(reads).toBe(1);
       }
       expect(popup.querySelector('[data-lenso-slot="menu-submenu-glyph"]')).toBeNull();
       await act(() => {

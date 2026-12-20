@@ -8,13 +8,20 @@ const resistance = (value: number) =>
 export function presentMenuFeedback(card: HTMLElement, family: "menu" | "select" = "menu") {
   const contentSelector =
     family === "select" ? "[data-select-content]" : '[data-lenso-slot="menu-content"]';
+  const candidates = card.querySelectorAll<HTMLElement>(contentSelector);
+  // Select can retain hidden lists. A single candidate is also the fallback,
+  // so it never needs a synchronous visibility or geometry check.
   const content =
-    [...card.querySelectorAll<HTMLElement>(contentSelector)].find((candidate) => {
-      const bounds = candidate.getBoundingClientRect();
-      return (
-        bounds.width > 0 && bounds.height > 0 && getComputedStyle(candidate).visibility !== "hidden"
-      );
-    }) ?? card.querySelector<HTMLElement>(contentSelector)!;
+    (candidates.length > 1
+      ? Array.from(candidates).find((candidate) => {
+          const bounds = candidate.getBoundingClientRect();
+          return (
+            bounds.width > 0 &&
+            bounds.height > 0 &&
+            getComputedStyle(candidate).visibility !== "hidden"
+          );
+        })
+      : undefined) ?? candidates[0]!;
   const plate = content.querySelector<HTMLElement>(`[data-lenso-slot="${family}-plate"]`)!;
   const popupSelector = `[data-lenso-slot="${family === "select" ? "select-popover" : "menu-popup"}"]`;
   const native = createNativeMenuFeedback(card);
@@ -43,12 +50,20 @@ export function presentMenuFeedback(card: HTMLElement, family: "menu" | "select"
   let current: HTMLElement | null = null;
   let pointerInside = false;
   let suppressClickUntil = 0;
-  card.setAttribute("data-menu-plate-active", "");
+  // Snap to the first row. Restore transitions with the next move or fade
+  // so mounting a popup never needs a layout flush just to arm the plate.
+  let snapped = false;
+  const enableTransition = () => {
+    if (!snapped) return;
+    plate.style.transition = "";
+    snapped = false;
+  };
   const highlight = (row: HTMLElement | null) => {
     if (current === row) return;
     const first = !current;
     current = row;
     if (!row) {
+      enableTransition();
       card.removeAttribute("data-scrubbing");
       plate.style.opacity = "0";
       return;
@@ -73,13 +88,12 @@ export function presentMenuFeedback(card: HTMLElement, family: "menu" | "select"
     plate.style.height = `${height}px`;
     plate.style.borderRadius = radius;
     plate.style.backgroundColor = color;
-    if (first) plate.style.transition = "none";
+    if (first) {
+      plate.style.transition = "none";
+      snapped = true;
+    } else enableTransition();
     plate.style.transform = `translate(${left}px, ${top}px)`;
     plate.style.opacity = "1";
-    if (first) {
-      void plate.offsetWidth;
-      plate.style.transition = "";
-    }
   };
   const rowAt = (clientX: number, clientY: number) => {
     const row = document
@@ -109,6 +123,7 @@ export function presentMenuFeedback(card: HTMLElement, family: "menu" | "select"
     attributeFilter: ["data-highlighted", "data-open"],
   });
   syncHighlight();
+  card.setAttribute("data-menu-plate-active", "");
   const down = (event: PointerEvent) => {
     if (
       !(event.target instanceof Element) ||
@@ -216,6 +231,7 @@ export function presentMenuFeedback(card: HTMLElement, family: "menu" | "select"
   card.addEventListener("click", click, true);
   card.addEventListener("keydown", key);
   return () => {
+    enableTransition();
     native?.destroy();
     highlights.disconnect();
     elastic.disconnect();

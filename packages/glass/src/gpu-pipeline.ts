@@ -46,13 +46,17 @@ export function computePipeline(device: GPUDevice, code: string) {
   });
 }
 
-export function renderPipeline(device: GPUDevice, code: string) {
-  return compiled(pipelines(device).render, code, () => {
+export function renderPipeline(
+  device: GPUDevice,
+  code: string,
+  format: GPUTextureFormat = "rgba8unorm",
+) {
+  return compiled(pipelines(device).render, format + code, () => {
     const module = device.createShaderModule({ code });
     return device.createRenderPipelineAsync({
       layout: "auto",
       vertex: { module, entryPoint: "vertex" },
-      fragment: { module, entryPoint: "fragment", targets: [{ format: "rgba8unorm" }] },
+      fragment: { module, entryPoint: "fragment", targets: [{ format }] },
     });
   });
 }

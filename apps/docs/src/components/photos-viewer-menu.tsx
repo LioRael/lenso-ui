@@ -67,15 +67,15 @@ export function PhotosViewerMenu({
         align="end"
       >
         <Menu.ActionGroup aria-label="Photo actions">
-          <Menu.Action onClick={onCopy}>
+          <Menu.Action onSelect={onCopy}>
             <Copy width={22} height={22} />
             Copy
           </Menu.Action>
-          <Menu.Action onClick={onDuplicate}>
+          <Menu.Action onSelect={onDuplicate}>
             <CopyPlus width={22} height={22} />
             Duplicate
           </Menu.Action>
-          <Menu.Action onClick={onHide}>
+          <Menu.Action onSelect={onHide}>
             <EyeSlash width={22} height={22} />
             Hide
           </Menu.Action>

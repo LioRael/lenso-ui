@@ -38,7 +38,15 @@ export function createFusionMask(anchor: HTMLElement) {
   let showing = 0,
     previous = "";
   return {
-    update(width: number, height: number, outline: string, x = 0, y = 0, retainedOutline?: string) {
+    update(
+      width: number,
+      height: number,
+      outline: string,
+      x = 0,
+      y = 0,
+      retainedOutline?: string,
+      livePath?: string,
+    ) {
       const key = `${width}:${height}:${x}:${y}:${outline}:${retainedOutline ?? ""}`;
       if (key !== previous) {
         previous = key;
@@ -46,7 +54,7 @@ export function createFusionMask(anchor: HTMLElement) {
         const { mask, path, group, clip, retained } = masks[showing]!;
         mask.setAttribute("width", String(width));
         mask.setAttribute("height", String(height));
-        path.setAttribute("d", pathData(outline));
+        path.setAttribute("d", livePath ?? pathData(outline));
         path.setAttribute("transform", `translate(${x} ${y})`);
         if (retainedOutline) {
           retained.setAttribute("d", pathData(retainedOutline));

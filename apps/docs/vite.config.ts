@@ -170,6 +170,7 @@ export default defineConfig(({ command }) => {
       }),
       stylex({
         dev: development,
+        enableDebugDataProp: development && process.env["STYLEX_DEBUG"] === "1",
         runtimeInjection: false,
         useCSSLayers: false,
         unstable_moduleResolution: { type: "commonJS" },

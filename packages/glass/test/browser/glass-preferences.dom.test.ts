@@ -45,3 +45,27 @@ test("opacity composes with appearance while opacity-only consumers keep the reg
     e.remove();
   }
 });
+
+// An attachment may write a new input before the observer delivers our own paint.
+test("blur changes made during attachment survive preference writes and teardown", async () => {
+  const element = document.createElement("div");
+  element.style.setProperty("--lg-blur", "12px");
+  document.body.append(element);
+  const seen: string[] = [];
+  const stop = watchGlassPreferences(element, () => {
+    seen.push(element.style.getPropertyValue("--lg-blur"));
+    if (seen.length === 1) element.style.setProperty("--lg-blur", "18px");
+    return () => {};
+  });
+  try {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(seen).toEqual(["12px", "18px"]);
+    element.style.setProperty("--lenso-glass-tint-amount", "0");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(parseFloat(element.style.getPropertyValue("--lg-blur"))).toBeCloseTo(1.3);
+  } finally {
+    stop();
+    element.remove();
+  }
+  expect(element.style.getPropertyValue("--lg-blur")).toBe("18px");
+});

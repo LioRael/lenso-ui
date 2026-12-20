@@ -41,9 +41,86 @@ export function softEdgeMask(start = 0, end = 100, power = 1, fadeStart = 0) {
 
 export type ScrollEdgeSide = "top" | "bottom" | "inline-start" | "inline-end";
 
+// Drive the individual native blur bands, never an opacity group around
+// them. A grouped layer would isolate the backdrop they sample.
+// Only compositor-owned bands write this output. A visibility change is
+// not a change to the underlying document sampled by the navigation lenses.
+const compositorEdges = new WeakSet<Element>();
+export function edgePaintChange(record: MutationRecord) {
+  const node = record.target;
+  if (!(node instanceof HTMLElement) || !compositorEdges.has(node)) return false;
+  if (record.attributeName === "data-scroll-active") return true;
+  if (record.attributeName !== "style") return false;
+  const withoutEdge = (value: string) =>
+    value
+      .replace(/(?:^|;)\s*--material-edge-visibility:[^;]*/g, "")
+      .replace(/;\s*$/, "")
+      .trim();
+  return withoutEdge(record.oldValue ?? "") === withoutEdge(node.style.cssText);
+}
+export const scrollPaintAnimations = new WeakSet<Animation>();
+function animateBands(
+  root: HTMLElement,
+  scroll: HTMLElement,
+  edge: ScrollEdgeSide,
+  interval: number,
+) {
+  const Timeline = (
+    root.ownerDocument.defaultView as
+      | (Window & {
+          ScrollTimeline?: new (options: {
+            source: HTMLElement;
+            axis: string;
+          }) => AnimationTimeline;
+        })
+      | null
+  )?.ScrollTimeline;
+  const effects: Animation[] = [];
+  if (
+    !Timeline ||
+    root.dataset["variant"] !== "soft" ||
+    root.children.length !== softEdgeBands.length + 1 ||
+    !CSS.supports("animation-timeline", "scroll()") ||
+    !CSS.supports("backdrop-filter", "blur(1px)") ||
+    matchMedia("(prefers-reduced-transparency: reduce), (forced-colors: active)").matches ||
+    root.closest('[data-contrast="increased"]')
+  )
+    return;
+  const start = edge === "top" || edge === "inline-start";
+  try {
+    const timeline = new Timeline({
+      source: scroll,
+      axis: edge === "top" || edge === "bottom" ? "y" : "x",
+    });
+    for (const [i, band] of softEdgeBands.entries()) {
+      const element = root.children[i]!;
+      if (getComputedStyle(element).backdropFilter === "none") continue;
+      const off = { backdropFilter: "blur(0px)" };
+      const full = { backdropFilter: "blur(" + band.blur + "px)" };
+      const frames = start
+        ? [off, { ...full, offset: interval }, full]
+        : [full, { ...full, offset: 1 - interval }, off];
+      const effect = element.animate(frames, { timeline, fill: "both" });
+      effects.push(effect);
+      if (effect.timeline !== timeline) throw Error();
+      scrollPaintAnimations.add(effect);
+    }
+    if (effects.length) compositorEdges.add(root);
+    return () => {
+      compositorEdges.delete(root);
+      for (const effect of effects) effect.cancel();
+    };
+  } catch {
+    for (const effect of effects) effect.cancel();
+    return;
+  }
+}
+
 export function bindScrollEdge(root: HTMLElement, scroll: HTMLElement, edge: ScrollEdgeSide) {
   let frame = 0;
   let previous = "";
+  let stopBands: (() => void) | undefined;
+  let extentKey = "";
   const measure = () => {
     frame = 0;
     const vertical = edge === "top" || edge === "bottom";
@@ -60,6 +137,25 @@ export function bindScrollEdge(root: HTMLElement, scroll: HTMLElement, edge: Scr
     );
     const distance = edge === "top" || edge === "inline-start" ? position : maximum - position;
     const extent = vertical ? root.clientHeight : root.clientWidth;
+    const key = [
+      maximum,
+      extent,
+      root.closest('[data-contrast="increased"]') !== null,
+      preferences.matches,
+    ].join("|");
+    if (key !== extentKey) {
+      extentKey = key;
+      stopBands?.();
+      stopBands =
+        maximum > 1
+          ? animateBands(
+              root,
+              scroll,
+              edge,
+              Math.min(1, Math.max(1, Math.min(24, extent * 0.4)) / maximum),
+            )
+          : undefined;
+    }
     const progress =
       maximum <= 1 ? 0 : Math.min(1, distance / Math.max(1, Math.min(24, extent * 0.4)));
     const value = progress.toFixed(3);
@@ -71,6 +167,8 @@ export function bindScrollEdge(root: HTMLElement, scroll: HTMLElement, edge: Scr
   const schedule = () => {
     if (!frame) frame = requestAnimationFrame(measure);
   };
+  const preferences = matchMedia("(prefers-reduced-transparency: reduce), (forced-colors: active)");
+  preferences.addEventListener("change", schedule);
   const resize = new ResizeObserver(schedule);
   const observed = new Set<Element>();
   const observe = () => {
@@ -107,6 +205,8 @@ export function bindScrollEdge(root: HTMLElement, scroll: HTMLElement, edge: Scr
   scroll.addEventListener("load", schedule, true);
   return () => {
     cancelAnimationFrame(frame);
+    preferences.removeEventListener("change", schedule);
+    stopBands?.();
     resize.disconnect();
     mutation.disconnect();
     scrollEvents.removeEventListener("scroll", schedule);

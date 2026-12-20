@@ -17,13 +17,14 @@ export function createMenuTimeline(
     stopped = false,
     started = 0,
     duration = 0;
-  let current = sampleFrame(durations.closing, false);
+  // Placement has just settled. Sample only when the first pose is requested,
+  // otherwise opening also reads the anchor for an unused closed pose.
+  let current: MenuPose | undefined;
   let previousTime = 0;
-  let velocityFrom = current,
-    velocityTo = current,
+  let velocityFrom: MenuPose | undefined,
+    velocityTo: MenuPose | undefined,
     velocityInterval = 0;
-  let correction: { offset: MenuPose; drift: MenuPose } | undefined;
-  const keys = Object.keys(current) as (keyof MenuPose)[];
+  let correction: { offset: MenuPose; drift: MenuPose; keys: (keyof MenuPose)[] } | undefined;
   const tick = (time: number, initial?: MenuPose) => {
     frame = 0;
     const elapsed = Math.min(duration, Math.max(0, time - started));
@@ -32,12 +33,12 @@ export function createMenuTimeline(
       const t = elapsed / 120,
         h0 = 2 * t * t * t - 3 * t * t + 1,
         h1 = t * t * t - 2 * t * t + t;
-      for (const key of keys)
+      for (const key of correction.keys)
         pose[key] += correction.offset[key] * h0 + correction.drift[key] * 120 * h1;
     }
     const dt = time - previousTime;
     // Consecutive reversals can share a timestamp. Keep the last pair with a measurable interval.
-    if (dt > 0) {
+    if (dt > 0 && current) {
       velocityFrom = current;
       velocityTo = pose;
       velocityInterval = dt;
@@ -65,20 +66,22 @@ export function createMenuTimeline(
       return;
     }
     let first: MenuPose | undefined;
-    if (moving) {
+    if (moving && current) {
       // Both samples describe the new trajectory against the same live anchor.
       first = sampleFrame(0, open);
       const after = sample(1, open);
+      const keys = Object.keys(current) as (keyof MenuPose)[];
       const offset = { ...current },
         drift = { ...current };
       for (const key of keys) {
         offset[key] = current[key] - first[key];
-        const velocity = velocityInterval
-          ? (velocityTo[key] - velocityFrom[key]) / velocityInterval
-          : 0;
+        const velocity =
+          velocityInterval && velocityFrom && velocityTo
+            ? (velocityTo[key] - velocityFrom[key]) / velocityInterval
+            : 0;
         drift[key] = velocity - (after[key] - first[key]);
       }
-      correction = { offset, drift };
+      correction = { offset, drift, keys };
     } else correction = undefined;
     started = previousTime = performance.now();
     tick(started, first);
@@ -94,7 +97,10 @@ export function createMenuTimeline(
   media.addEventListener("change", reduced);
   return {
     set,
-    paint: () => paint(current, !frame, open),
+    paint: () => {
+      current ??= sampleFrame(durations.closing, false);
+      paint(current, !frame, open);
+    },
     stop() {
       stopped = true;
       cancelAnimationFrame(frame);

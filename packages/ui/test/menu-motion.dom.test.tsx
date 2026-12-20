@@ -76,6 +76,9 @@ test("timeline preserves all channels when reversing and cancels pending frames"
   );
   try {
     timeline.set(1);
+    // Opening should only measure the visible pose, even on a fresh timeline.
+    expect(measure).toHaveBeenCalledTimes(1);
+    expect(samplePose.mock.calls).toEqual([[0, true]]);
     const callback = frames.values().next().value!;
     frames.clear();
     callback(performance.now() + 95);

@@ -74,7 +74,7 @@ function profile(
       return (3 * (a + b)) / ((a + 2 * b) / left + (2 * a + b) / right);
     }),
   );
-  return (time: number) => {
+  const sample = (time: number) => {
     const t = Math.max(0, Math.min(rows[rows.length - 1]![0], time));
     const i = Math.max(
       1,
@@ -92,9 +92,31 @@ function profile(
         (u ** 3 - u ** 2) * h * slopes[i]![k]!,
     );
   };
+  return Object.assign(sample, {
+    maxWidth: Math.max(...data.map((row) => row[1]!)),
+    maxHeight: Math.max(...data.map((row) => row[2]!)),
+  });
 }
 const compact = profile(short, 121, 88, 220, 48.8, true);
 const extended = profile(tall, 437, 410, 790, 49);
+
+const openingMix = (to: { width: number; height: number }) =>
+  clamp((to.height / to.width - 220 / 376) / ((790 - 220) / 376));
+
+// Monotone interpolation stays within each profile's knots. Blend the two
+// peaks to estimate the rebound without sampling a second animation timeline.
+export function menuOpeningExtent(
+  from: { width: number; height: number },
+  to: { width: number; height: number },
+) {
+  const mix = openingMix(to);
+  const width = compact.maxWidth + (extended.maxWidth - compact.maxWidth) * mix;
+  const height = compact.maxHeight + (extended.maxHeight - compact.maxHeight) * mix;
+  return {
+    width: Math.max(from.width, from.height + (to.width - from.height) * width),
+    height: Math.max(from.height, from.height + (to.height - from.height) * height),
+  };
+}
 
 /** One continuous height/centre trajectory; roundness never gates extra rows. */
 export function sampleMenuOpening(
@@ -103,7 +125,7 @@ export function sampleMenuOpening(
   to: { width: number; height: number },
   radius: number,
 ) {
-  const mix = clamp((to.height / to.width - 220 / 376) / ((790 - 220) / 376));
+  const mix = openingMix(to);
   const a = compact(time),
     b = extended(time);
   const [, u, v, cy, round, cx] = a.map((n, i) => n + (b[i]! - n) * mix) as [

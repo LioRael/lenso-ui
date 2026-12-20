@@ -5,6 +5,7 @@ import "../src/styles/global.css";
 export type CloseCase =
   | "cascade"
   | "demo"
+  | "retained"
   | "text"
   | "icon"
   | "select"
@@ -70,7 +71,11 @@ function example(
                 Long actions
               </Menu.Trigger>
             )}
-            <Menu.Content style={{ width: 250 }} side={kind === "above" ? "top" : "bottom"}>
+            <Menu.Content
+              keepMounted={kind === "retained"}
+              style={{ width: 250 }}
+              side={kind === "above" ? "top" : "bottom"}
+            >
               {kind === "cascade" && (
                 <Menu.Sub presentation="cascade">
                   <Menu.SubTrigger>Nested actions</Menu.SubTrigger>

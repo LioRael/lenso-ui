@@ -147,6 +147,8 @@ test("a closing menu cannot unmask a shared toolbar source still owned by anothe
   const source = createRef<HTMLElement>();
   source.current = document.createElement("div");
   source.current.style.opacity = ".75";
+  source.current.innerHTML =
+    '<canvas data-glass-renderer="texture-canvas"></canvas><span id="label">Actions<canvas data-lenso-live-rim></canvas></span>';
   source.current.getBoundingClientRect = () => new DOMRect(0, 0, 88, 44);
   document.body.append(source.current);
   const unmount = () => {};
@@ -194,6 +196,11 @@ test("a closing menu cannot unmask a shared toolbar source still owned by anothe
     });
   }
   await render(true, false);
+  // A cloned renderer would add a blank composited canvas to every opening.
+  const glyph = host.querySelector('[data-lenso-slot="menu-glyph"]')!;
+  expect(glyph.textContent).toBe("Actions");
+  expect(glyph.querySelector("canvas, [id]")).toBeNull();
+  expect(source.current.querySelectorAll("canvas").length).toBe(2);
   await render(true, true);
   await render(false, true);
   expect(source.current.style.opacity).toBe("var(--lg-menu-trigger-opacity, 1)");

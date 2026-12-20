@@ -60,6 +60,7 @@ for (const [name, attach] of painters) {
           ),
         ).toBeCloseTo(1.3);
         expect(lens.style.getPropertyValue("--lg-blur")).toBe("15.3px");
+        expect(lens.style.getPropertyValue("--lenso-glass-clarity")).toBe("1");
         expect(lens.style.getPropertyValue("--lenso-glass-preference-paint")).toContain("60%");
         lens.style.setProperty("--lenso-glass-tint-amount", "1");
         await settle();
@@ -127,6 +128,7 @@ for (const [name, attach] of painters) {
 test("native popup paint preserves opaque and clear preferences", () =>
   fixture(async (lens) => {
     lens.setAttribute("popover", "manual");
+    lens.style.setProperty("--lenso-glass-clarity", "0", "important");
     lens.style.setProperty("--lenso-native-material-filter", "caller-filter", "important");
     const stop = paintMovingMaterialBackdrop(lens);
     try {
@@ -146,10 +148,13 @@ test("native popup paint preserves opaque and clear preferences", () =>
           lens.style.getPropertyValue("--lenso-native-material-filter").match(/blur\(([^)]+)/)![1]!,
         ),
       ).toBeCloseTo(1.3);
+      expect(lens.style.getPropertyValue("--lenso-glass-clarity")).toBe("1");
       expect(lens.style.getPropertyValue("--lenso-glass-preference-paint")).toContain("60%");
     } finally {
       stop();
     }
+    expect(lens.style.getPropertyValue("--lenso-glass-clarity")).toBe("0");
+    expect(lens.style.getPropertyPriority("--lenso-glass-clarity")).toBe("important");
     expect(lens.style.getPropertyValue("--lenso-native-material-filter")).toBe("caller-filter");
     expect(lens.style.getPropertyPriority("--lenso-native-material-filter")).toBe("important");
     expect(lens.className).toBe("caller-material-class");

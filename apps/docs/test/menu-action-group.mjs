@@ -1,3 +1,4 @@
+import { openMenuFixture } from "./menu-fixture-page.mjs";
 import assert from "node:assert/strict";
 import { chromium, webkit } from "playwright";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -13,17 +14,16 @@ for (const [engine, type] of [
   );
   try {
     for (const width of [1440, 390]) {
-      const page = await browser.newPage({ viewport: { width, height: 1000 } });
+      const page = await browser.newPage({
+        reducedMotion: "no-preference",
+        viewport: { width, height: 1000 },
+      });
       const errors = [];
       page.on("pageerror", (e) => errors.push(e.message));
-      await page.goto(`${base}/cn/docs/react/components/menu`, { waitUntil: "domcontentloaded" });
-      await page.getByRole("button", { name: "Actions", exact: true }).waitFor();
+      await openMenuFixture(page, base);
       await page.evaluate(async () => {
         const { mount } = await import("/test/menu-action-group-fixture.tsx");
-        for (const e of document.body.children) if (e instanceof HTMLElement) e.hidden = true;
-        const host = document.createElement("div");
-        document.body.append(host);
-        mount(host);
+        mount(document.getElementById("fixture"));
       });
       for (const [kind, label] of [
         ["default", "Menu"],
@@ -79,6 +79,25 @@ for (const [engine, type] of [
           assert.deepEqual(item.padding, ["6px", "4px", "6px", "4px"]);
           if (i) assert.ok(Math.abs(item.box.x - geometry.items[i - 1].box.right - 6) < 0.1);
         }
+        // Settled geometry alone cannot detect a slide from a stale row or
+        // a disabled transition left behind after the first highlight.
+        const plate = popup.locator('[data-lenso-slot="menu-plate"]');
+        const actions = popup.locator('[data-lenso-slot="menu-action"]');
+        await actions.last().hover();
+        await page.mouse.move(0, 0);
+        await page.waitForTimeout(140);
+        await plate.evaluate((node) => {
+          node.addEventListener("transitionrun", (event) => {
+            if (event.propertyName === "transform") node.dataset.moved = "true";
+          });
+        });
+        await actions.first().hover();
+        await page.waitForTimeout(140);
+        assert.equal(await plate.getAttribute("data-moved"), null);
+        await actions.last().hover();
+        await page.waitForTimeout(140);
+        assert.equal(await plate.getAttribute("data-moved"), "true");
+        await page.mouse.move(0, 0);
         // A nested quick action and a normal row have different offset parents.
         for (const key of ["Home", "End", "Home"]) {
           await page.keyboard.press(key);
@@ -99,7 +118,11 @@ for (const [engine, type] of [
           (e) => document.activeElement === e,
           await trigger.elementHandle(),
         );
-        if (kind === "default") await page.getByText("已新建", { exact: true }).waitFor();
+        if (kind === "default")
+          assert.equal(
+            await page.locator('[data-action-case="default"] output').textContent(),
+            "已新建",
+          );
         else assert.equal(await page.locator("[data-copied]").textContent(), "1");
       }
       assert.deepEqual(errors, []);

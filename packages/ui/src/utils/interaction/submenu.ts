@@ -10,6 +10,7 @@ const clamp = (n: number) => Math.min(1, Math.max(0, n));
 
 // Siblings can overlap while returning. Only the last child restores the parent.
 const parents = new WeakMap<HTMLElement, ReturnType<typeof createParentMotion>>();
+const parentScale = (progress: number) => 1 - 0.04 * progress;
 function createParentMotion(surface: HTMLElement, content: HTMLElement) {
   const previous = {
     surfaceScale: surface.style.scale,
@@ -20,12 +21,18 @@ function createParentMotion(surface: HTMLElement, content: HTMLElement) {
     contentOrigin: content.style.transformOrigin,
   };
   const children = new Map<object, number>();
+  let applied: number | undefined;
   const paint = () => {
     const progress = Math.max(0, ...children.values());
-    surface.style.scale = content.style.scale = String(1 - 0.04 * progress);
+    // Reversing siblings can repaint without changing the dominant scale.
+    if (progress === applied) return;
+    if (applied === undefined) {
+      content.style.pointerEvents = "none";
+      surface.style.transformOrigin = content.style.transformOrigin = "top center";
+    }
+    applied = progress;
+    surface.style.scale = content.style.scale = String(parentScale(progress));
     content.style.opacity = String(1 - 0.55 * progress);
-    content.style.pointerEvents = "none";
-    surface.style.transformOrigin = content.style.transformOrigin = "top center";
   };
   return {
     retain() {
@@ -35,9 +42,11 @@ function createParentMotion(surface: HTMLElement, content: HTMLElement) {
       let active = true;
       return {
         paint(progress: number) {
-          if (!active) return;
+          if (!active) return 1;
+          const before = parentScale(applied!);
           children.set(child, progress);
           paint();
+          return parentScale(applied!) / before;
         },
         release() {
           if (!active) return;
@@ -64,6 +73,37 @@ function retainParentMotion(surface: HTMLElement, content: HTMLElement) {
     parents.set(content, motion);
   }
   return motion.retain();
+}
+
+// A top-layer child does not move when its parent content scales about
+// the top center. For custom transforms or inline popups measure after paint.
+function scalePivot(
+  parent: HTMLElement,
+  content: HTMLElement,
+  item: HTMLElement,
+  child: HTMLElement,
+) {
+  if (
+    content.parentElement !== parent ||
+    item.parentElement !== content ||
+    !("popover" in parent) ||
+    !parent.matches(":popover-open") ||
+    !child.matches(":popover-open")
+  )
+    return;
+  const popup = getComputedStyle(parent);
+  const body = getComputedStyle(content);
+  if (
+    (popup.transform !== "none" && popup.transform !== "matrix(1, 0, 0, 1, 0, 0)") ||
+    popup.rotate !== "none" ||
+    popup.perspective !== "none" ||
+    body.transform !== "none" ||
+    body.rotate !== "none" ||
+    body.perspective !== "none" ||
+    body.transformOrigin !== `${content.offsetWidth / 2}px 0px`
+  )
+    return;
+  return content.getBoundingClientRect();
 }
 
 /** A shared item becomes the child panel's title; native Menu still owns focus. */
@@ -95,6 +135,8 @@ export function useSubmenuPopupRef(
     const parentSurface = parent.querySelector<HTMLElement>('[data-lenso-slot="menu-surface"]')!;
     const parentContent = parent.querySelector<HTMLElement>('[data-lenso-slot="menu-content"]')!;
     const previousItemOpacity = item.style.opacity;
+    // Measure feedback before parent motion changes both layers' transforms.
+    const disposeFeedback = presentMenuFeedback(element);
     let parentMotion = retainParentMotion(parentSurface, parentContent);
     const content = heading.parentElement!;
     const titlePrevious = {
@@ -105,21 +147,20 @@ export function useSubmenuPopupRef(
       chevron: heading.style.getPropertyValue("--lg-submenu-chevron-rotation"),
       overflow: content.style.overflow,
     };
-    const sourceWeight = parseFloat(getComputedStyle(item).fontWeight) || 400;
-    const titleWeight = parseFloat(getComputedStyle(heading).fontWeight) || 600;
     heading.style.transformOrigin = "0 0";
-    const disposeFeedback = presentMenuFeedback(element);
     surface.style.setProperty("--lg-menu-surface-opacity", "0");
     body.style.opacity = heading.style.opacity = "0";
     let spring: ReturnType<typeof createSpring> | undefined;
     let observer: MutationObserver | undefined;
-    const cancelPlacement = afterMenuPlacement(element, () => {
+    const cancelPlacement = afterMenuPlacement(element, (placed) => {
       // A pointer-opened submenu can leave focus on the covered parent row in
       // WebKit. The next Escape then dismisses the parent along with its child.
+      let popupBox = placed;
       if (element.hasAttribute("data-open") && element.ownerDocument.activeElement === item) {
         heading.focus({ preventScroll: true });
+        // Focus handlers may have changed the popup layout since placement.
+        popupBox = element.getBoundingClientRect();
       }
-      const popupBox = element.getBoundingClientRect();
       const titleBox = heading.getBoundingClientRect();
       const initialScaleX = popupBox.width / element.offsetWidth || 1;
       const initialScaleY = popupBox.height / element.offsetHeight || 1;
@@ -128,46 +169,69 @@ export function useSubmenuPopupRef(
         y: (titleBox.y - popupBox.y) / initialScaleY,
       };
       const target = surface.getBoundingClientRect();
-      const positioner = element;
-      const positioned = positioner.getBoundingClientRect();
+
       const width = surface.offsetWidth,
         height = surface.offsetHeight;
-      surface.style.setProperty("--lg-map-radius", getComputedStyle(element).borderTopLeftRadius);
+      const sourceWeight = parseFloat(getComputedStyle(item).fontWeight) || 400;
+      const titleWeight = parseFloat(getComputedStyle(heading).fontWeight) || 600;
+      const radius = getComputedStyle(element).borderTopLeftRadius;
       let leaving = !element.hasAttribute("data-open");
-      spring = createSpring(0, 600, 2 * Math.sqrt(600), (value) => {
+      const paint = (value: number, initial = false) => {
         const t = clamp(value);
-        parentMotion.paint(t);
-        const from = item.getBoundingClientRect();
-        const now = positioner.getBoundingClientRect();
-        const dx = now.x - positioned.x,
-          dy = now.y - positioned.y;
-        surface.style.transform =
-          t === 1
-            ? ""
-            : `translate(${(from.x - target.x - dx) * (1 - t)}px, ${(from.y - target.y - dy) * (1 - t)}px) scale(${(from.width + (width - from.width) * t) / width}, ${(from.height + (height - from.height) * t) / height})`;
-        surface.style.setProperty("--lg-menu-surface-opacity", String(clamp(t / 0.2)));
-        const popup = element.getBoundingClientRect();
-        const scaleX = popup.width / element.offsetWidth || 1;
-        const scaleY = popup.height / element.offsetHeight || 1;
-        const titleX = popup.x + titleLayout.x * scaleX;
-        const titleY = popup.y + titleLayout.y * scaleY;
-        // Match the parent's current scale, not its row width: stretching the
-        // entire row also stretches glyphs when child and parent widths differ.
-        const fromScaleX = from.width / (item.offsetWidth * scaleX) || 1;
-        const fromScaleY = from.height / (item.offsetHeight * scaleY) || 1;
+        // At rest neither transform depends on the row. Reading it after
+        // scaling the parent would force layout just to discard both boxes.
+        if (t === 1) {
+          parentMotion.paint(t);
+          surface.style.transform = "";
+          heading.style.transform = titlePrevious.transform;
+        } else {
+          const pivot = initial ? undefined : scalePivot(parent, parentContent, item, element);
+          if (!pivot) parentMotion.paint(t);
+          const from = item.getBoundingClientRect();
+          // The retained parent is already at progress zero. Use the placement
+          // snapshot only for this synchronous paint, never for a later reversal.
+          const now = initial ? popupBox : element.getBoundingClientRect();
+          // Read the popup and row before writing either child transform.
+          const scaleX = initial ? initialScaleX : now.width / element.offsetWidth || 1;
+          const scaleY = initial ? initialScaleY : now.height / element.offsetHeight || 1;
+          const titleX = now.x + titleLayout.x * scaleX;
+          const titleY = now.y + titleLayout.y * scaleY;
+          // Match the parent's current scale, not its row width: stretching the
+          // entire row also stretches glyphs when child and parent widths differ.
+          const rowWidth = item.offsetWidth * scaleX;
+          const rowHeight = item.offsetHeight * scaleY;
+          if (pivot) {
+            // Finish all reads before changing scale. Use the effective ratio
+            // since a reversing sibling may still control the parent's scale.
+            const ratio = parentMotion.paint(t);
+            const x = pivot.x + pivot.width / 2;
+            from.x = x + (from.x - x) * ratio;
+            from.y = pivot.y + (from.y - pivot.y) * ratio;
+            from.width *= ratio;
+            from.height *= ratio;
+          }
+          const fromScaleX = from.width / rowWidth || 1;
+          const fromScaleY = from.height / rowHeight || 1;
+          const dx = now.x - popupBox.x,
+            dy = now.y - popupBox.y;
+          if (initial) surface.style.setProperty("--lg-map-radius", radius);
+          surface.style.transform = `translate(${(from.x - target.x - dx) * (1 - t)}px, ${(from.y - target.y - dy) * (1 - t)}px) scale(${(from.width + (width - from.width) * t) / width}, ${(from.height + (height - from.height) * t) / height})`;
+          heading.style.transform = `translate(${((from.x - titleX) * (1 - t)) / scaleX}px, ${((from.y - titleY) * (1 - t)) / scaleY}px) scale(${fromScaleX + (1 - fromScaleX) * t}, ${fromScaleY + (1 - fromScaleY) * t})`;
+        }
+        const opacity = String(clamp(t / 0.2));
+        if (surface.style.getPropertyValue("--lg-menu-surface-opacity") !== opacity)
+          surface.style.setProperty("--lg-menu-surface-opacity", opacity);
         // Move the actual title to its own unscaled layout; no glyph swap at rest.
-        heading.style.opacity = "1";
+        if (heading.style.opacity !== "1") heading.style.opacity = "1";
         const weightProgress = t * t * (3 - 2 * t);
-        heading.style.fontWeight = String(
+        const weight = String(
           Math.round(sourceWeight + (titleWeight - sourceWeight) * weightProgress),
         );
-        heading.style.transform =
-          t === 1
-            ? titlePrevious.transform
-            : `translate(${((from.x - titleX) * (1 - t)) / scaleX}px, ${((from.y - titleY) * (1 - t)) / scaleY}px) scale(${fromScaleX + (1 - fromScaleX) * t}, ${fromScaleY + (1 - fromScaleY) * t})`;
+        if (heading.style.fontWeight !== weight) heading.style.fontWeight = weight;
         heading.style.setProperty("--lg-submenu-chevron-rotation", `${90 * t}deg`);
-        content.style.overflow = t === 1 ? titlePrevious.overflow : "visible";
-        item.style.opacity = "0";
+        const overflow = t === 1 ? titlePrevious.overflow : "visible";
+        if (content.style.overflow !== overflow) content.style.overflow = overflow;
+        if (item.style.opacity !== "0") item.style.opacity = "0";
         body.style.opacity = String(clamp((t - 0.2) / 0.8));
         body.style.transform = t === 1 ? "" : `translateY(${8 * (1 - t)}px)`;
         if (leaving && value === 0) {
@@ -179,8 +243,9 @@ export function useSubmenuPopupRef(
           finishPopupExit(element);
           unmount();
         }
-      });
-      spring.paint();
+      };
+      spring = createSpring(0, 600, 2 * Math.sqrt(600), paint);
+      paint(0, true);
       const sync = () => {
         const closing = !element.hasAttribute("data-open") || !parent.hasAttribute("data-open");
         if (closing && element.hasAttribute("data-menu-child-count")) return;

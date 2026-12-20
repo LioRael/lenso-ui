@@ -1,9 +1,11 @@
+import { initialContour } from "../src/retained-contour.js";
 import { expect, test } from "bun:test";
 import {
   createForegroundRimRows,
   foregroundRimPixels,
   foregroundRimTiles,
   hasForegroundRim,
+  prepareForegroundRimTiles,
 } from "../src/foreground-rim.js";
 import { createFusionContourJob } from "../src/fusion-contour-pixels.js";
 import { fusionGeometry } from "../src/fusion-geometry.js";
@@ -57,6 +59,28 @@ test("live rim tiles preserve the fitted rim pixels without scaling corners", ()
       }
     }
   }
+});
+
+// Synchronous fits alone cannot detect an incomplete idle recipe being
+// published before a press or replacing a completed foreground render.
+test("idle rim preparation preserves exact pixels and yields to immediate input", () => {
+  const panel: Shape = { ...shape, materialProfile: "medium", appleMode: "dark", lightAngle: 23 };
+  const prepare = prepareForegroundRimTiles(33.5, panel);
+  expect(prepare).toBeDefined();
+  for (let i = 0; i < 64 && !prepare!(); i++) {
+    expect(prepareForegroundRimTiles(33.5, panel)).toBeDefined();
+  }
+  expect(prepareForegroundRimTiles(33.5, panel)).toBeUndefined();
+  expect(foregroundRimTiles(33.5, panel)(250, 167).data).toEqual(
+    foregroundRimPixels(250, 167, 33.5, panel).data,
+  );
+
+  const pressed = { ...shape, materialClarity: 1 };
+  const pending = prepareForegroundRimTiles(17, pressed);
+  expect(pending).toBeDefined();
+  const immediate = foregroundRimTiles(17, pressed)(113, 34);
+  expect(pending!()).toBe(true);
+  expect(immediate.data).toEqual(foregroundRimPixels(113, 34, 17, pressed).data);
 });
 
 test("live rim reuse keeps recipes and returned pixels independent", () => {
@@ -227,6 +251,29 @@ test("panel inner depth fades from the rim without a detached rectangular shadow
   expect(darkening(24, 57)).toBe(0);
 });
 
+// The fitted tile comparison uses the same rasterizer on both sides.
+// Check odd grids and the directional inner band against full geometry.
+test("rim symmetry preserves odd grids and directional reflections", () => {
+  const width = 120.5,
+    radius = 19;
+  for (const [height, lightAngle, materialProfile, appleMode] of [
+    [52, 0, "small", "light"],
+    [52, 37, "small", "light"],
+    [52.5, 0, "medium", "light"],
+    [52.5, 0, "medium", "dark"],
+    [52.2, 0, "small", "light"],
+  ] as const) {
+    const geometry = fusionGeometry([{ x: 0, y: 0, width, height, radius }], 0);
+    const recipe = { ...shape, lightAngle, materialProfile, appleMode, materialClarity: 1 };
+    const actual = foregroundRimPixels(width, height, radius, recipe);
+    const full = foregroundRimPixels(width, height, 0, recipe, geometry);
+    let difference = 0;
+    for (let i = 0; i < actual.data.length; i++)
+      difference = Math.max(difference, Math.abs(actual.data[i]! - full.data[i]!));
+    expect(difference).toBeLessThanOrEqual(1);
+  }
+});
+
 // Fusion suppresses member rims; the shared exterior must retain their calibrated
 // light/shade rather than substituting a uniform gray stroke.
 test("a fused capsule preserves the standalone foreground material", () => {
@@ -290,4 +337,23 @@ test("a sliced fusion contour job commits the synchronous pixels and offset", ()
     46,
     46,
   ]);
+});
+
+// A correct cold raster does not prove a remount can reuse it or that
+// a change to one member invalidates the retained contour.
+test("remounted contours reuse identical inputs and invalidate changed members", () => {
+  const shapes = [
+    { x: 0, y: 0, width: 24, height: 20, radius: 10 },
+    { x: 27, y: 0, width: 24, height: 20, radius: 10 },
+  ];
+  const input = { width: 52, height: 20, shapes, shape, spacing: 10, grouped: false };
+  const render = () => initialContour(input, fusionGeometry(shapes, 10, false));
+  const original = render();
+  expect(render()).toBe(original);
+  shapes[1]!.radius = 4;
+  const changed = render();
+  expect(changed.data).not.toEqual(original.data);
+  expect(changed.data).toEqual(
+    foregroundRimPixels(52, 20, 0, shape, fusionGeometry(shapes, 10, false)).data,
+  );
 });

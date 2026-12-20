@@ -32,7 +32,10 @@ for (const [engine, type] of [
           waitUntil: "domcontentloaded",
           timeout: 90000,
         });
-        const trigger = page.getByRole("button", { name: "Actions", exact: true });
+        const story = page.locator('[data-component-story="Menu"]');
+        await story.scrollIntoViewIfNeeded();
+        await story.locator("[data-ready]").first().waitFor({ state: "attached" });
+        const trigger = story.getByRole("button", { name: "Menu", exact: true });
         await trigger.waitFor();
         await trigger.and(page.locator('[style*="--lenso-glass-clarity:"]')).waitFor();
         await trigger.evaluate((e, tint) => {

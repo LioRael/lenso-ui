@@ -51,7 +51,7 @@ Soft 对下方的实时内容叠加六层带遮罩的模糊，名义累计半径
 
 ## 渲染边界
 
-Token 是参数，不是渲染器。液态玻璃还需要内部背景采样与缓存贴图；需要采样时，为有边界的装饰背景标记 `data-lenso-backdrop`。普通模糊材质和没有背景标记的 Medium / Large / Clear 表面，使用原生模糊与按源顺序组合的完整颜色混合层，前景、轮廓和动画分别保留。这不表示 Safari 能对任意未标记 DOM 进行折射。组件包不公开导出 Material、MaterialLabel、MaterialFill 或 ScrollEdge。
+液态玻璃默认自动查找附近可采样的背景，包括 Safari 上的普通 DOM、图片、Canvas 和视频。升级时可沿用原有组件代码，无需添加 Provider、调用 `createGlassScene` 或标记背景。已有的 `data-lenso-backdrop` 可继续用于显式指定来源。在 Safari 上，显式指定的 DOM 背景可能只用于边缘折射，中心保留原生磨砂。跨域受限像素、受保护视频、无法确定的层叠顺序或不支持的绘制效果可能触发原生材质回退。普通模糊材质仍使用原生模糊。辅助功能偏好优先。组件包不公开导出 Material、MaterialLabel、MaterialFill 或 ScrollEdge。
 
 Dark 轮廓使用 Linear Burn 混合，而不是半透明黑色描边。源参数与 Web 几何差异记录在仓库的 Apple 材料证据文档中，不宣称与 Figma 原生着色器像素完全一致。
 

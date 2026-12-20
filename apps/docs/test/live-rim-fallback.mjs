@@ -118,6 +118,43 @@ for (const [engine, type] of [
           element.remove();
         }
         await restore?.();
+        // Existing poses always change the canvas size. Repaint with a
+        // different radius at the same pixel size to catch stale corner alpha.
+        if (failure === "lost") {
+          const host = document.createElement("span");
+          const animated = createLiveRim(host);
+          try {
+            animated.paint(100, 100, 8, shape, layout);
+            const canvas = host.querySelector("canvas");
+            let resets = 0;
+            for (const key of ["width", "height"]) {
+              const descriptor = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, key);
+              Object.defineProperty(canvas, key, {
+                get: descriptor.get,
+                set(value) {
+                  resets++;
+                  descriptor.set.call(this, value);
+                },
+              });
+            }
+            animated.paint(100, 100, 50, shape, layout);
+            const read = () =>
+              canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
+            const repaint = read();
+            animated.paint(101, 100, 50, shape, layout);
+            animated.paint(100, 100, 50, shape, layout);
+            const fresh = read();
+            // Readback can round RGB differently at low alpha. Compare
+            // exact coverage and allow one premultiplied colour level.
+            const changed = repaint.some((v, i) =>
+              i % 4 === 3 ? v !== fresh[i] : Math.abs(v - fresh[i]) * fresh[i | 3] > 255,
+            );
+            if (resets !== 2 || !fresh.some(Boolean) || changed)
+              throw Error("reused rim differs from a fresh paint or resets an unchanged dimension");
+          } finally {
+            animated.destroy();
+          }
+        }
         return checks;
       }, failure);
       for (const check of checks)

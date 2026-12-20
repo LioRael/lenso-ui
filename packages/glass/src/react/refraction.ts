@@ -17,6 +17,7 @@ import {
   attachContentRefraction,
   refractsBackdrop,
 } from "../refraction.js";
+import { anchoredScene } from "../scene-owner.js";
 import { assignRef } from "./ref.js";
 import { paintMovingMaterialBackdrop } from "../backdrop-paints.js";
 import { paintMovingBackdrop } from "../panel-backdrop.js";
@@ -44,10 +45,14 @@ export function useGlassRef<T extends HTMLElement>(
     if (!element || !enabled) return;
     let stop: (() => void) | undefined;
     const surface = element.parentElement;
+    // A registered scene supplies a live frame even before the panel
+    // settles. Keep one lens subscription across motion and reversals.
+    const scene = liveBackdrop && anchoredScene(sourceAnchor?.current);
     const nativePaint =
       (deferOptics ||
         surface?.matches('[data-lenso-slot="menu-surface"], [data-lenso-slot="select-surface"]')) &&
       liveBackdrop &&
+      !scene &&
       !refractsBackdrop() &&
       /AppleWebKit\//.test(navigator.userAgent)
         ? paintMovingBackdrop(element)
@@ -61,7 +66,7 @@ export function useGlassRef<T extends HTMLElement>(
         ? "resting"
         : surface?.hasAttribute("data-material-hidden")
           ? "hidden"
-          : surface?.hasAttribute("data-material-resting")
+          : scene || surface?.hasAttribute("data-material-resting")
             ? "resting"
             : "moving";
       if (next === state) return;
@@ -81,7 +86,7 @@ export function useGlassRef<T extends HTMLElement>(
             if (!stopped && state === "hidden") nativePaint.setVisible(false);
           });
         } else nativePaint.setVisible(true);
-        if (next === "resting") stop = attachGlassRim(element, selection);
+        if (next === "resting") stop = attachGlassRim(element, selection, sourceAnchor?.current);
         return;
       }
       if (next === "hidden") {

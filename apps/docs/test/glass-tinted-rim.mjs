@@ -15,7 +15,7 @@ for (const [name, engine] of [
       const errors = [];
       page.on("pageerror", (e) => errors.push(e.message));
       await page.goto(`${base}/cn/docs/react/components/menu`, { waitUntil: "domcontentloaded" });
-      await page.getByRole("button", { name: "Actions", exact: true }).waitFor();
+      await page.getByRole("button", { name: "Menu", exact: true }).waitFor();
       await page.evaluate(async (mode) => {
         const { mount } = await import("/test/glass-tinted-fixture.tsx");
         for (const e of document.body.children) if (e instanceof HTMLElement) e.hidden = true;

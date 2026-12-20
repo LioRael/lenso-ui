@@ -3,6 +3,7 @@ const sources = new WeakMap<HTMLVideoElement, ReturnType<typeof watchVideo>>();
 
 function watchVideo(video: HTMLVideoElement) {
   const targets = new Set<CanvasRenderingContext2D>();
+  const listeners = new Set<() => void>();
   const view = video.ownerDocument.defaultView!;
   let cancelFrame: (() => void) | undefined;
   let poster: HTMLImageElement | undefined;
@@ -22,7 +23,9 @@ function watchVideo(video: HTMLVideoElement) {
   resize.observe(video);
 
   function draw() {
-    if (video.ownerDocument.hidden || !targets.size) return;
+    if (video.ownerDocument.hidden) return;
+    for (const notify of listeners) notify();
+    if (!targets.size) return;
     let input: CanvasImageSource = video;
     let w = video.videoWidth,
       h = video.videoHeight;
@@ -88,14 +91,16 @@ function watchVideo(video: HTMLVideoElement) {
   for (const event of events) video.addEventListener(event, sync);
   video.ownerDocument.addEventListener("visibilitychange", sync);
   return {
-    add(target: CanvasRenderingContext2D) {
-      targets.add(target);
+    add(target: CanvasRenderingContext2D | (() => void)) {
+      if (typeof target === "function") listeners.add(target);
+      else targets.add(target);
       draw();
       schedule();
     },
-    remove(target: CanvasRenderingContext2D) {
-      targets.delete(target);
-      if (targets.size) return;
+    remove(target: CanvasRenderingContext2D | (() => void)) {
+      if (typeof target === "function") listeners.delete(target);
+      else targets.delete(target);
+      if (targets.size || listeners.size) return;
       cancelFrame?.();
       resize.disconnect();
       if (poster) poster.onload = null;
@@ -109,6 +114,12 @@ function watchVideo(video: HTMLVideoElement) {
 export function mirrorBackdropVideo(video: HTMLVideoElement, canvas: HTMLCanvasElement) {
   const target = canvas.getContext("2d");
   if (!target) return () => {};
+  return watchVideoFrames(video, target);
+}
+export function watchVideoFrames(
+  video: HTMLVideoElement,
+  target: CanvasRenderingContext2D | (() => void),
+) {
   let source = sources.get(video);
   if (!source) sources.set(video, (source = watchVideo(video)));
   source.add(target);

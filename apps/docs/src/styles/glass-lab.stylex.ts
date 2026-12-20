@@ -16,6 +16,13 @@ export const glassLab = stylex.create({
     marginInline: "auto",
   },
   main: { maxWidth: 1320, marginInline: "auto", paddingInline: 24, paddingBottom: 48 },
+  labHeading: {
+    display: "flex",
+    flexWrap: "wrap",
+    gap: 16,
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
   intro: { paddingBlock: 32 },
   title: {
     margin: 0,

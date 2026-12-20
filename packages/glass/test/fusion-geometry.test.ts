@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { fusionGeometry } from "../src/fusion-geometry.js";
+import { fusionGeometry, planePoint } from "../src/fusion-geometry.js";
 
 const circle = { x: 0, y: 0, width: 50, height: 50, radius: 25 };
 
@@ -190,4 +190,217 @@ test("proximity spacing uses the reference smooth-union radius", () => {
         expect(field.signedDistance(x, y)).toBeCloseTo(-distance, 10);
       }
   }
+});
+
+// A circular approximation can agree with itself at every sample while
+// missing the actual CSS arc. Check against points on the analytic ellipse.
+test("elliptical arcs preserve their silhouette and outward normals across the midpoint", () => {
+  const lens = {
+    x: 0,
+    y: 0,
+    width: 100,
+    height: 48,
+    radius: 72,
+    corners: [72, 14, 0, 8] as const,
+    cornersY: [30, 8, 0, 10] as const,
+  };
+  const field = fusionGeometry([lens], 18);
+  expect(field.roundedRect).toBeUndefined();
+  for (const t of [0.15, 0.5, 0.8, 1.35, 1.49]) {
+    const x = 72 - 72 * Math.cos(t),
+      y = 30 - 30 * Math.sin(t);
+    const nx = -Math.cos(t) / 72,
+      ny = -Math.sin(t) / 30;
+    const length = Math.hypot(nx, ny);
+    for (const step of [-1, 0, 1]) {
+      const u = x + (step * nx) / length,
+        v = y + (step * ny) / length;
+      const p = field(u, v);
+      expect(p.distance).toBeCloseTo(-step, 5);
+      expect(field.signedDistance(u, v)).toBeCloseTo(p.distance, 9);
+      expect(p.nx).toBeCloseTo(nx / length, 5);
+      expect(p.ny).toBeCloseTo(ny / length, 5);
+    }
+  }
+  const joined = fusionGeometry(
+    [
+      { ...lens, corners: [72, 0, 0, 8] },
+      { ...lens, x: 100, corners: [0, 14, 0, 0], cornersY: [0, 8, 0, 0] },
+    ],
+    18,
+    true,
+  );
+  expect(joined(100, 10).distance).toBeCloseTo(10);
+  expect(joined(72 - 72 * Math.SQRT1_2, 30 - 30 * Math.SQRT1_2).distance).toBeCloseTo(0);
+});
+
+// On the long axis the nearest point can be off-axis. A radial start
+// at the tip gives the wrong depth even though its zero contour is exact.
+test("a flat ellipse has the correct interior depth on both axes", () => {
+  const ellipse = {
+    x: 0,
+    y: 0,
+    width: 120,
+    height: 20,
+    radius: 60,
+    corners: [60, 60, 60, 60] as const,
+    cornersY: [10, 10, 10, 10] as const,
+  };
+  const field = fusionGeometry([ellipse], 0);
+  const u = (50 * 60) / (60 ** 2 - 10 ** 2);
+  const depth = Math.hypot(60 * u - 50, 10 * Math.sqrt(1 - u * u));
+  expect(field(10, 10).distance).toBeCloseTo(depth, 6);
+  expect(field(110, 10).distance).toBeCloseTo(depth, 6);
+  expect(field(60, 8).distance).toBeCloseTo(8, 6);
+});
+
+// An axis-aligned bounding box includes empty triangles around a rotated
+// pill. Distance, lighting normals and the contour must rotate together.
+test("rotated and reflected members preserve local corner geometry and normals", () => {
+  const shape = {
+    x: 10,
+    y: 40,
+    width: 100,
+    height: 20,
+    radius: 5,
+    corners: [16, 5, 0, 8] as const,
+    cornersY: [8, 7, 0, 3] as const,
+  };
+  const original = fusionGeometry([shape], 0);
+  for (const flip of [1, -1]) {
+    const axes = [0.8, 0.6, -0.6 * flip, 0.8 * flip] as const;
+    const field = fusionGeometry([{ ...shape, axes }], 0);
+    for (const [x, y] of [
+      [1, 2],
+      [14, 1],
+      [96, 2],
+      [97, 18],
+      [5, 18],
+      [48, 11],
+      [95, 40],
+    ] as const) {
+      const u = 60 + axes[0] * (x - 50) + axes[2] * (y - 10);
+      const v = 50 + axes[1] * (x - 50) + axes[3] * (y - 10);
+      const base = original(10 + x, 40 + y);
+      const actual = field(u, v);
+      expect(actual.distance).toBeCloseTo(base.distance, 6);
+      expect(field.signedDistance(u, v)).toBeCloseTo(base.distance, 6);
+      expect(actual.localY).toBeCloseTo(y, 6);
+      expect(actual.nx).toBeCloseTo(base.nx * axes[0] + base.ny * axes[2], 6);
+      expect(actual.ny).toBeCloseTo(base.nx * axes[1] + base.ny * axes[3], 6);
+    }
+    expect(field.materialRows).toBeUndefined();
+  }
+});
+
+// A closed group should fill the gap along the members' axis without
+// filling the triangular space above or below the rotated hull.
+test("parallel rotated controls close into a single oriented capsule", () => {
+  const axes = [0.8, 0.6, -0.6, 0.8] as const;
+  const field = fusionGeometry(
+    [
+      { x: 0, y: 0, width: 40, height: 20, radius: 10, corners: [10, 0, 0, 10], axes },
+      { x: 48, y: 36, width: 40, height: 20, radius: 0, corners: [0, 10, 10, 0], axes },
+    ],
+    18,
+    true,
+  );
+  expect(field.signedDistance(44, 28)).toBeCloseTo(10, 6);
+  const outside = field(44 - 12, 28 + 16);
+  expect(outside.distance).toBeCloseTo(-10, 6);
+  expect(outside.nx).toBeCloseTo(-0.6, 6);
+  expect(outside.ny).toBeCloseTo(0.8, 6);
+  expect(field.roundedRect).toBeUndefined();
+});
+
+// A shear and a rotation can have the same horizontal axis. A transpose
+// alone maps the shear to the wrong side and tilts its outward normals.
+test("skewed members keep screen-space edge distances, normals and local rows", () => {
+  for (const sign of [-1, 1]) {
+    const axes = [1, 0, 0.6 * sign, 0.8] as const;
+    const field = fusionGeometry([{ x: 0, y: 0, width: 100, height: 50, radius: 4, axes }], 0);
+    // At local x=45, y=10, the nearest edge is x=50. Five local units
+    // correspond to four screen pixels perpendicular to the tilted side.
+    const x = 50 + 45 + 6 * sign,
+      y = 25 + 8;
+    const sample = field(x, y);
+    expect(sample.distance).toBeCloseTo(4, 6);
+    expect(sample.nx).toBeCloseTo(0.8, 6);
+    expect(sample.ny).toBeCloseTo(-0.6 * sign, 6);
+    expect(sample.localY).toBeCloseTo(35, 6);
+    expect(field.signedDistance(x, y)).toBeCloseTo(4, 6);
+    expect(field.signedDistance(x + 8, y - 6 * sign)).toBeCloseTo(-6, 6);
+    expect(field.signedDistance(50, 44)).toBeCloseTo(1, 6);
+  }
+});
+
+test("a sheared grouped hull is assembled in the original member coordinates", () => {
+  const axes = [1, 0, 0.6, 0.8] as const;
+  const field = fusionGeometry(
+    [
+      { x: 0, y: 0, width: 40, height: 30, radius: 0, axes },
+      { x: 60, y: 0, width: 40, height: 30, radius: 0, axes },
+    ],
+    18,
+    true,
+  );
+  expect(field.signedDistance(50, 15)).toBeCloseTo(12, 6);
+  expect(field.signedDistance(50, 27)).toBeCloseTo(0, 6);
+  expect(field.signedDistance(50, 31)).toBeCloseTo(-4, 6);
+});
+
+// A bounding rectangle loses both the narrowing far edge and its tilted normal.
+test("perspective preserves material rows and screen-space rim depth", () => {
+  const field = fusionGeometry(
+    [
+      {
+        x: 0,
+        y: 0,
+        width: 100,
+        height: 40,
+        radius: 0,
+        axes: [1, 0, 0, 1],
+        perspective: [0.008, 0],
+      },
+    ],
+    0,
+  );
+  for (const u of [-30, 30]) {
+    const w = 1 + 0.008 * u,
+      x = 50 + u / w,
+      y = 20 + 19 / w;
+    const point = field(x, y);
+    const length = Math.hypot(0.16, 1);
+    expect(point.localY).toBeCloseTo(39, 6);
+    expect(point.distance).toBeCloseTo(1 / w / length, 6);
+    expect(point.nx).toBeCloseTo(0.16 / length, 6);
+    expect(point.ny).toBeCloseTo(1 / length, 6);
+    expect(field.signedDistance(x, y)).toBe(point.distance);
+    expect(field.signedDistance(x, 20 + 21 / w)).toBeLessThan(0);
+  }
+  expect(field.signedDistance(180, 20)).toBeLessThan(0);
+});
+
+// A plane with the center behind the eye still exposes its far edge.
+// Points on the reflected branch must never reappear on the other side.
+test("a visible anchor preserves horizon-crossing rims and rejects the back branch", () => {
+  const shape = {
+    x: 0,
+    y: 0,
+    width: 100,
+    height: 40,
+    radius: 0,
+    axes: [1, 0, 0, 1],
+    perspective: [0.04, 0],
+    anchor: [50, 0],
+  } as const;
+  const field = fusionGeometry([shape], 0);
+  const front = planePoint(shape, 90, 39);
+  expect(front.w).toBeCloseTo(0.6, 6);
+  const point = field(front.x, front.y);
+  expect(point.distance).toBeCloseTo(1 / 0.6 / Math.hypot(0.8, 1), 6);
+  expect(point.localY).toBeCloseTo(39, 6);
+  const back = planePoint(shape, 50, 20);
+  expect(back.w).toBeLessThan(0);
+  expect(field.signedDistance(back.x, back.y)).toBeLessThan(0);
 });

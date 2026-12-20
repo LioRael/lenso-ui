@@ -29,9 +29,13 @@ test("paused backdrop consumers retain source edits consumed by a visible siblin
   try {
     await settle();
     paused.visible(false);
+    // Repeated style writes must not hide a later content upgrade.
+    source.style.opacity = ".5";
+    source.style.opacity = ".8";
     source.textContent = "Updated while offscreen";
     // A following style-only mutation in the same batch cannot replace the structural edit.
     source.className = "updated";
+    source.style.opacity = "1";
     await settle();
     paused.visible(true);
     await settle();
@@ -82,8 +86,15 @@ test("optical resource updates do not invalidate backdrop consumers", async () =
   try {
     await settle();
     const initial = reads;
+    // A menu spring resizes its live rim on every tick. Unlike the SVG
+    // resources it lives inside the observed subtree.
+    const rim = document.createElement("canvas");
+    rim.setAttribute("data-lenso-live-rim", "");
+    source.append(rim);
     document.body.append(resources);
     await settle();
+    rim.width = 226;
+    rim.height = 148;
     image.setAttribute("href", "data:image/png;base64,changed");
     await settle();
     expect(reads).toBe(initial);
@@ -217,6 +228,69 @@ test("a paused backdrop consumer re-copies after a text edit it missed", async (
     visibleElement.remove();
     pausedElement.remove();
     layers.forEach((layer) => layer.remove());
+    globalThis.requestAnimationFrame = raf;
+    if (fonts) Object.defineProperty(document, "fonts", fonts);
+    else Reflect.deleteProperty(document, "fonts");
+  }
+});
+
+// A fusion resize used to reupload the unrelated slider panel on every drag
+// step. Mutation-only tests never deliver the ResizeObserver notification.
+test("a fusion resize keeps unrelated pixels until a real source resizes", async () => {
+  const fonts = Object.getOwnPropertyDescriptor(document, "fonts");
+  Object.defineProperty(document, "fonts", { configurable: true, value: new EventTarget() });
+  const raf = globalThis.requestAnimationFrame;
+  globalThis.requestAnimationFrame = () => 1;
+  const original = globalThis.ResizeObserver;
+  let notify!: (...targets: Element[]) => void;
+  globalThis.ResizeObserver = class extends original {
+    constructor(callback: ResizeObserverCallback) {
+      super(callback);
+      notify = (...targets) =>
+        callback(
+          targets.map((target) => ({ target }) as ResizeObserverEntry),
+          this,
+        );
+    }
+  };
+  const fusion = document.createElement("div");
+  fusion.setAttribute("data-lenso-glass-fusion", "");
+  fusion.style.position = "absolute";
+  const panel = document.createElement("aside");
+  const thumb = document.createElement("span");
+  const stage = document.createElement("section");
+  panel.append(thumb);
+  stage.append(fusion);
+  document.body.append(stage, panel);
+  const changes: boolean[] = [];
+  const subscribe = (element: HTMLElement, source: HTMLElement) =>
+    observeBackdrop({
+      element,
+      source,
+      prepare() {},
+      read(change, _reads, geometry) {
+        if (geometry) changes.push(change.styles);
+        return () => {};
+      },
+    });
+  const group = subscribe(fusion, stage);
+  const knob = subscribe(thumb, panel);
+  try {
+    await Promise.resolve();
+    changes.length = 0;
+    notify(fusion);
+    await Promise.resolve();
+    expect(changes).toEqual([true, false]);
+    changes.length = 0;
+    notify(fusion, panel);
+    await Promise.resolve();
+    expect(changes).toEqual([true, true]);
+  } finally {
+    group.stop();
+    knob.stop();
+    stage.remove();
+    panel.remove();
+    globalThis.ResizeObserver = original;
     globalThis.requestAnimationFrame = raf;
     if (fonts) Object.defineProperty(document, "fonts", fonts);
     else Reflect.deleteProperty(document, "fonts");

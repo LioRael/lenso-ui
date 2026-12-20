@@ -16,3 +16,5 @@ export type {
 } from "./backdrop-snapshot.js";
 export { prepareGlassBackdrop, type GlassBackdropScene } from "./backdrop-perimeter.js";
 export { bindScrollBars } from "./scroll-bars.js";
+
+export { createGlassScene, type GlassScene, type GlassSceneOptions } from "./glass-scene.js";

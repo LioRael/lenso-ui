@@ -364,6 +364,18 @@ test("compositor motion does not reread preferences but optical/theme inputs sti
     root.style.borderRadius = "30px";
     glass.style.setProperty("--lg-press-scale", "1.03 1.03");
     root.style.setProperty("--lg-menu-scale", ".98");
+    // Fitted URL payloads contain semicolons. They and popup positioning
+    // must not feed back into the preference pass during an animation.
+    root.dataset["lensoSlot"] = "menu-popup";
+    root.style.setProperty("--available-height", "420px");
+    root.style.setProperty("--anchor-width", "114px");
+    root.style.pointerEvents = "none";
+    glass.style.setProperty("--lg-foreground-rim", 'url("data:image/png;base64,AAAA")');
+    glass.style.setProperty("--lg-filter", "url(#lens)");
+    await settle();
+    expect(updates).toBe(1);
+    root.style.setProperty("--available-height", "417px");
+    glass.style.setProperty("--lg-foreground-rim", 'url("data:image/png;base64,BBBB")');
     await settle();
     expect(updates).toBe(1);
     root.style.setProperty("--lenso-glass-tint-amount", ".2");

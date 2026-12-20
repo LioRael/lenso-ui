@@ -1,6 +1,11 @@
 // Group rim/shadow recipes adapted from onlymoein/liquidglass 89f8b736 (MIT).
 // Copyright (c) 2026 Kelvin Zhang and Moein Saharkhiz.
-import { fusionContourPixels, paintFusionContourPixels } from "./fusion-contour-pixels.js";
+import { initialContour } from "./retained-contour.js";
+import {
+  fusionContourPixels,
+  paintFusionContourPixels,
+  type FusionContourInput,
+} from "./fusion-contour-pixels.js";
 import type { FusionEdgePixels } from "./fusion-geometry.js";
 import { materialContours } from "@lenso/tokens/materials";
 import type { GeometrySampler, Shape } from "./refraction.js";
@@ -14,6 +19,7 @@ export function paintFusionContour(
   sample: GeometrySampler,
   shape?: Shape,
   edgePixels?: FusionEdgePixels,
+  geometry?: Pick<FusionContourInput, "shapes" | "spacing" | "grouped">,
 ) {
   const density = 2;
   if (shape?.materialSurface === "group") {
@@ -24,7 +30,9 @@ export function paintFusionContour(
         canvas,
         width,
         height,
-        fusionContourPixels(width, height, shape, sample),
+        geometry
+          ? initialContour({ width, height, shape, ...geometry }, sample)
+          : fusionContourPixels(width, height, shape, sample),
       );
       return;
     }
