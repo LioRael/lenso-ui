@@ -176,6 +176,17 @@ export function MenuSurface({
   const motion = React.useContext(Motion);
   const submenu = React.useContext(Submenu);
   const elastic = React.useContext(Elastic);
+  const overlapTrigger =
+    sideOffset === undefined &&
+    motion?.morph &&
+    (!props.side || props.side === "bottom" || props.side === "top");
+  // The trigger ref is initially empty. Resolve its offset while the menu is
+  // still closed so the SDK can place it correctly on the first open.
+  const [, refreshAnchor] = React.useReducer((n: number) => n + 1, 0);
+  const missingAnchor = overlapTrigger && !motion.trigger.current;
+  React.useEffect(() => {
+    if (missingAnchor && motion.trigger.current) refreshAnchor();
+  }, [missingAnchor, motion]);
   const ownPopup = React.useRef<HTMLDivElement>(null);
   const popup = layout ? ownPopup : (motion?.popup ?? submenu?.popup ?? ownPopup);
   const absent = React.useRef<HTMLElement>(null);
@@ -186,6 +197,8 @@ export function MenuSurface({
     motion?.finishExit ?? noop,
     motion?.morph ?? false,
     !!motion,
+    "menu",
+    props.keepMounted,
   );
   const submenuRef = useSubmenuPopupRef(
     popupRef,
@@ -262,7 +275,7 @@ export function MenuSurface({
         sideOffset ??
         (stacked && parent
           ? stackOffset
-          : motion?.morph && (!props.side || props.side === "bottom" || props.side === "top")
+          : overlapTrigger
             ? -(motion.trigger.current?.offsetHeight ?? 0)
             : 8)
       }

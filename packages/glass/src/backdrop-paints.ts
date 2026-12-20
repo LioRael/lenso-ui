@@ -16,6 +16,57 @@ export function paintMaterialBackdrop(
   return createMaterialBackdrop(element, liquid, clipMask, onReady);
 }
 
+// The menu's texture subscription is registered first. Run after its
+// first write, including when geometry waits for this frame's transform.
+// Once a native fallback is needed it handles subsequent coverage changes.
+export function paintSceneFallback(
+  element: HTMLElement,
+  source: HTMLElement,
+  panel?: (element: HTMLElement) => () => void,
+) {
+  const surface = panel ? element.parentElement : null;
+  const hidden = () => surface?.style.getPropertyValue("--lg-menu-surface-opacity") === "0";
+  let stopped = false;
+  let release: (() => void) | undefined;
+  const check = () => {
+    if (stopped || release || element.hasAttribute("data-copy")) return;
+    observer.disconnect();
+    release = panel ? panel(element) : paintMaterialBackdrop(element, true);
+  };
+  const observer = new MutationObserver(() => {
+    if (waiting) {
+      if (!hidden()) first.invalidate();
+    } else check();
+  });
+  let waiting = false;
+  const first = observeBackdrop({
+    element,
+    source,
+    prepare() {},
+    read: () => () => {
+      if (stopped) return;
+      // Stacked children have no texture until the first visible pose.
+      // Recheck after the producer writes that pose, even on a paused scene.
+      if (surface && hidden() && !element.hasAttribute("data-copy")) {
+        if (!waiting) observer.observe(surface, { attributes: true, attributeFilter: ["style"] });
+        waiting = true;
+        return;
+      }
+      waiting = false;
+      observer.disconnect();
+      first.stop();
+      observer.observe(element, { attributes: true, attributeFilter: ["data-copy"] });
+      check();
+    },
+  });
+  return () => {
+    stopped = true;
+    first.stop();
+    observer.disconnect();
+    release?.();
+  };
+}
+
 /** Moving surfaces use native paints while their fitted optics are deferred. */
 export function paintMovingMaterialBackdrop(element: HTMLElement): () => void {
   return createMaterialBackdrop(element, true, false, undefined, createNativePreferences(element));

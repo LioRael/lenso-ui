@@ -62,10 +62,11 @@ the packaged root `fusion-worker.js` entry referenced by the shared runtime's
 standard `new Worker(new URL(..., import.meta.url))` expression. No component
 prop or application setup changes are required with the supported Vite pipeline.
 
-Eligible aligned fusion planes prepare displacement in worker WebGL 2 at the
-same optical density. Pixels near quantization boundaries are recalculated with
+Worker WebGL 2 prepares displacement at the same optical density. It shares
+the scene renderer's geometry for grouped transitions, asymmetric and elliptical
+corners, and groups larger than 16 members. Pixels near quantization boundaries are recalculated with
 the original double-precision sampler before lossless PNG encoding. Unsupported
-materials, per-corner shapes, unavailable WebGL and lost contexts retain the CPU
+materials, oversized textures, unavailable WebGL and lost contexts retain the CPU
 field path. Detached transient filter graphs are reused within an eight-graph,
 4 MiB budget, after their previous owner releases them. Generated optical SVG
 resources do not invalidate unrelated backdrop consumers.
@@ -196,12 +197,342 @@ softening. Set `--lg-tab-bend` (default 0.2) and `--lg-tab-dispersion`
 stiffness 1024 and damping 58.9 on release. Segmented controls use their own
 narrower lens.
 
-Safari remains a supported rendering path. A visible `data-lenso-backdrop`
-source allows copied input; eligible sources can use the shared WebGPU backend.
-Unsupported content, transforms or GPU failures retain the established native
-fallback. Chromium can apply SVG refraction to live backdrops. Unmarked arbitrary
-DOM in browsers without that capability uses blur/rim or material-paint fallback.
-The browser compositor still determines rasterization and first presentation.
+### Shared backdrop scenes
+
+Existing controls such as `Glass` and `GlassButton` use shared scenes by
+default. No provider, marker or `createGlassScene` call is needed. Glass keeps
+labels and input in the DOM and samples the local background behind each
+control. A single canvas, video, image or CSS layer can share a texture and
+frame clock across controls. Automatically discovered images, canvases
+and videos can have transparent pixels. Glass composites them with the
+local background, including underlying ancestor paint, before refraction.
+Lenses with the same single media layer and background share this render.
+An unmarked canvas can become transparent on any frame, so this may cost
+an additional draw even while it is opaque. Interleaved content is painted in a separate
+texture per lens so controls at different depths see their own background.
+
+A lens can extend outside the viewport or an overflow clip. Source
+coverage is checked against the visible portion. The full lens still
+determines the optical center, corner radii and sampling resolution.
+At a rounded card's edge, the compositor includes the background visible
+through its corners. Percentage and elliptical radii follow the card's
+dimensions, including CSS scaling when adjacent corners overlap.
+The browser applies opacity, filters, clipping, masks and blending on a
+containing card to the completed group. The scene samples the card before
+these effects and includes its backdrop filter in the input to the glass.
+A containing card can translate, scale, rotate, mirror or skew in 2D.
+Pixel stops stay in layout coordinates. The lens maps its samples and
+refraction offsets into the same screen coordinates as the painted layers.
+For a tilted card with a recoverable 3D projection, Glass uses its local
+plane for the background and the lenses. This also works with nested
+perspective cameras. The browser projects the finished card. When the
+lens tilts independently, each refracted ray maps through the lens and
+back into the background plane. Damage tracking includes the enlarged
+sampling area near the camera. If a lens crosses the camera plane, the
+painter clips its projected outline to the viewport before looking for
+background layers. The visible side can still refract when the center is
+behind the eye. Edge-on planes and inconsistent measured corners can
+prevent reconstruction. In WebKit, the browser can composite a 3D element
+that crosses the camera plane at a different position from its CSS
+projection, even for an ordinary solid rectangle. Glass follows the
+element’s transform and leaves its final placement to the browser.
+
+For example, both controls use the same gradient without renderer setup.
+
+```tsx
+<div style={{ background: "linear-gradient(to right, red, blue)", padding: 60 }}>
+  <GlassButton>Back</GlassButton>
+  <GlassButton>Next</GlassButton>
+</div>
+```
+
+The local painter supports text positioned by browser layout, nested boxes,
+scroll clips, elliptical corners, gradients, CSS images, background blending
+and embedded media. Text-clipped backgrounds can fill ordinary text, inline
+descendants and generated labels with colors, gradients or readable images.
+Clipping is applied per background layer before blending. Wrapped inline
+elements use browser line or column rectangles. With `box-decoration-break:
+slice`, a single continuous background is split across the fragments. With
+`clone`, each fragment has its own background and borders. For lines on a
+perspective plane the painter recovers individual fragment dimensions from
+their projected bounds. Diagonal rotations can make the dimensions ambiguous,
+so the painter estimates line thickness using font metrics, padding and
+borders. When a line crosses the camera plane, Glass uses the projected
+corner positions and font metrics to reconstruct the line. It keeps the
+length of hidden lines for continuous gradients and clips pixels behind
+the camera. WebKit can display some of those pixels in native paint.
+Ambiguous bounds and independently positioned content can still differ.
+For long DOM text, Glass divides browser ranges at grapheme boundaries and
+skips fragments outside the capture and its ink margin. The 32,768 UTF-16
+code unit budget per text node applies to retained fragments, including
+nearby text needed for shadows. A very dense visible region can still
+exceed that budget.
+Text runs support up to 32 stacked shadows, transparent fills and text
+strokes in either paint order. Offsets follow the text's transform. Shadow
+blur and stroke edges can differ from browser rasterization.
+Underline, overline and line-through follow browser line fragments across
+spaces, wraps and inline descendants. Generated labels and form values
+use measured advances. Solid, double, dotted, dashed and wavy lines use
+the decoration color and thickness. Font-specific offsets and wave shapes
+are approximate. Decorations cast text shadows but do not yet skip descenders.
+Vertical DOM text uses browser range geometry for
+columns, upright graphemes, sideways runs and combined horizontal text.
+Generated labels and form values use measured content to lay out vertical
+columns, including scrolled textareas. Long textareas retain visible rows
+or columns and a margin for text effects. Measuring soft wraps before the
+viewport can still take time. At the end of a horizontal textarea, the
+last wrapped rows follow the native scroll limit. Single long unwrapped
+left-to-right values use the native horizontal scroll range to compensate
+for accumulated differences in glyph advances. Range and progress tracks follow
+writing mode and direction. Mixed orientation, vertical punctuation and
+native control interiors are approximate.
+Borders can be solid, dotted, dashed, double, inset,
+outset, groove or ridge, with independent widths and colors per side.
+Border images use nine slices from a gradient or canvas-readable URL.
+They support center fill, outsets and stretch, repeat, round or space tiling.
+A single border image can draw up to 4,096 tiles. Large gradient images
+are downsampled to at most 4,096 pixels per axis and about four megapixels.
+Dash spacing around curves and relief shading approximate browser paint.
+Each background layer can use `scroll`, `fixed` or `local` attachment. Fixed
+layers follow the viewport unless a transform changes their reference frame.
+Local layers follow the scrollable content. A marker outside an opaque panel
+cannot override that panel's own background when they overlap. Linear, radial and
+conic gradients can repeat, including inside masks. The painter handles
+transition hints, offset tiles, `space` and `round` repeats and separate border, padding and content
+clips per layer. Dense grids reuse a rasterized tile. It paints stacked outer
+and inset shadows, including spread and shadows cast into a lens from a
+neighboring box. Basic SVG paths draw directly. The painter follows CSS shape
+geometry, normalized and percentage dash lengths, non-scaling strokes and
+stroke order. Charts retain group transforms and the outer SVG's rotation
+when a stylesheet or animation changes their placement. SVGs with gradients, clips,
+text and local references use the browser's SVG image decoder. Shared symbols
+and paint servers can live elsewhere in the same document or shadow tree.
+HTML layers with `clip-path: url(#id)` use the same decoder to clip the group,
+including its children, in local or object bounding box coordinates.
+Local SVG masks in `mask-image` use the mask's own region and honor its
+`mask-type` or the layer's explicit alpha or luminance mode. Changes
+to referenced definitions outside the sampled stack refresh stationary lenses.
+Only referenced definitions are copied. SVG `image` and `feImage` elements
+can use embedded bitmaps, blob URLs and readable image files. The decoder
+caches a static copy of external images and can reduce bitmap resolution
+to fit the serialized SVG budget while preserving laid-out image bounds.
+For inline SVG charts, Glass paints HTML inside a `foreignObject` with the
+same DOM painter as the rest of the page. The result occupies the element's
+viewport in SVG paint order, including group transforms and clipping.
+The embedded bitmap is limited to that viewport and the SVG payload budget.
+Glass samples SVG timeline changes, including paused seeks, for animated
+paint, lengths, polygon points, motion paths, transforms and view boxes.
+While a new SVG frame decodes, lenses can display the previous complete
+frame at the same resolution. Fast animations can skip intermediate frames. Glass follows open shadow trees, assigned
+slots, same-origin frames and nested 2D transforms. Flat layers can also use
+3D translations, rotations and scales. The painter projects a card with
+`perspective()` or a parent camera from its local plane, including text,
+SVG and coplanar front and back faces with `backface-visibility: hidden`.
+Both renderers use the same bounded Canvas 2D projection. Nested perspective
+is resolved in each flat layer's coordinate system. In a `preserve-3d`
+group, overlapping planes are sorted per pixel, including translucent faces.
+A card crossing the eye paints only the portion in front of it. The painter
+clips the local raster to visible bounds plus filter padding, then reduces
+density if the plane still exceeds its allocation. Projected cards sample
+the backdrop in local coordinates and blend after projection. When
+intersecting faces filter their backdrops, each depth pass reads the
+completed planes behind it. Blend modes combine with the lower faces in
+the group. Singular transforms and exhausted buffer budgets still require
+browser paint. Slotted lenses follow
+the slot's painted ancestors. Translucent cards can layer their background,
+border and blur over an outer source without capturing their own controls.
+CSS clip paths support circles, ellipses, polygons, paths and rounded
+insets, including rectangles serialized as insets. Percentage and pixel
+terms in computed `calc()` lengths resolve against the local reference box.
+Standalone content, padding, border and margin clips follow box corners.
+CSS `shape()` clips use local absolute and relative positions, horizontal
+and vertical lines, quadratic and cubic curves, smooth continuations,
+elliptical arcs and multiple subpaths with either fill rule. Each clip
+supports up to 1,024 commands including its initial position.
+The painter also applies layered alpha and luminance masks (add,
+subtract, intersect and exclude), positioned gradient tiles, group opacity, canvas
+blend modes and CSS filter chains.
+The painter follows text inputs, wrapped and scrolled textareas, select
+options and common form controls, including programmatic value changes.
+For native list boxes, Glass searches option rectangles in block order
+and paints the rows inside the control. Large multi-select lists track
+visible selections even when the first selected index and total count
+stay unchanged. Group headings and backgrounds follow the group and first
+visible option rectangles. Affine transforms use the local block direction
+for row ordering. Font metrics, native highlights and row sizes near
+diagonal rotations or under perspective remain approximate.
+Password and file fields stay with the browser.
+The painter orders local siblings by paint level, flex or grid order and
+source order. Positioned `::before` and `::after` layers can supply boxes,
+images and wrapped text. Quoted content supports escaped characters,
+preserved line breaks, whitespace collapsing and grapheme-aware wrapping.
+Inline labels can use adjacent text or inline element fragments for alignment.
+A single URL or gradient in CSS `content` can paint a pseudo-element or
+replace an element's children. Pseudo-element images retain their intrinsic
+size and follow text alignment. Replaced elements use their content box
+and object fitting. URLs require canvas-readable pixels.
+Numbered labels support counter resets, increments and assignments, including
+nested numbering. Ordered lists honor starting values, reversed order and
+item values. Markers can use decimal, Latin, Greek or Roman labels, bullets,
+quoted text or readable image URLs. Marker alignment and line breaking are
+approximate. Readable CSS counter styles can define numeric, alphabetic,
+symbolic, cyclic, fixed and additive text symbols, inherit styles, pad
+values and choose fallback numbering outside a range. Generated labels and markers can combine readable image URLs,
+strings and counters. Images align to the text baseline, and accessibility
+alternatives do not occupy visual space. Complex bidirectional text,
+fragmented generated labels and image-based counter symbols can still require
+native paint.
+
+Overlapping sibling lenses can read the lower
+lens's completed tile and ordinary foreground in the same stack. A change
+in that tile schedules a redraw without polling its canvas.
+A sticky header can sample lower layers that follow it in DOM order,
+including content scrolling under a masked, blurred edge. On browsers
+without Canvas 2D filters, Glass applies color adjustments and opacity in
+software, approximates blur at reduced resolution and draws drop shadows
+using canvas shadows. This also works on filtered foreground groups. A badge can span both an avatar and
+its surrounding background. The painter watches content changes, image
+loading, scrolling and media frames. For large DOM textures owned by a single lens, it captures a window around
+the refracted region, including space for blur. Long lists can have direct
+or nested rows. Offscreen rows are checked for overflowing children and
+shadows before being skipped. Layout scans are bounded at 32,768 nodes.
+The paint budget accounts for element area. It can accommodate 512
+full-size paints or up to 32,768 small cells. Group effects cost a full
+layer, while a single translucent fill needs no separate buffer. Lenses
+sampling the same SVG at the same size in a frame share its serialized
+snapshot. The SVG decoder still limits serialized input to 1,048,576
+characters.
+This is a reconstruction of supported paint, so small differences in text,
+transparency, filtering and antialiasing are possible.
+
+WebGL 2 and Canvas 2D share scene scheduling and lens parameters. When WebGL
+is unavailable or loses its context, the software stage uses a reduced set of
+samples for diffusion, refraction, dispersion and tone. It can cost more CPU
+and produce different pixels. Fused surfaces sample the union of their
+rounded shapes, including the bridge and grouped corners. WebGL passes up to 16 members as uniforms and uses a floating-point
+texture for larger groups. Both paths evaluate the same union, including
+individual horizontal and vertical corner radii. CSS percentages resolve
+against each axis. Oversized corners scale together, and elliptical arcs
+can cross a member's midpoint. Members can rotate, mirror, skew and scale along
+their local axes inside an axis-aligned container. The contour, normals and
+press highlight follow each member's orientation. Parallel members with a
+common orientation can close into a single rotated group. Different
+orientations retain the smooth union of the individual shapes. On skewed
+members, the inverse transpose maps normals to the paint plane. Distance
+is exact along flat edges and approximated near curved corners. Nearly
+singular transforms still use bounding rectangles. For a member tilted
+with CSS perspective() or its parent's perspective, the renderer projects
+the rim and its normals and samples material in local coordinates. Nested transforms follow each
+ancestor's flattening or preserve-3d behavior. Hidden back faces and members
+inside fully transparent wrappers leave the union. When matching faces flip,
+the visible member takes over even if the outline stays unchanged.
+Planes crossing the camera are clipped to the viewport before allocating
+the paint surface. If the center is behind the eye, a visible vertex anchors
+the projection. Inconsistent measured bounds can still prevent recovery.
+Canvas 2D uses the software distance field and
+shares the GPU's macOS material tone parameters.
+
+The local painter includes media padding, borders and the exposed background
+around letterboxed content. When a direct media source exceeds the texture
+size or pixel budget, Glass can downsample it once per frame for all lenses
+using that source. This trades source resolution for continued sampling.
+Explicitly ordered layers and application-owned GPU surfaces keep their
+original coordinate and size requirements.
+
+The browser keeps painting when there is no safe sampling source. Examples
+include isolated frames, inaccessible cross-origin pixels, protected video, ambiguous
+stacking, cross-document SVG references, unsupported generated content and closed shadow
+trees. An explicit media texture only contains its own pixels.
+Upgrading existing Glass components requires no provider, marker or
+`createGlassScene` call. Automatic discovery also runs on Safari. Portalled
+panels can follow their trigger to a nearby source when coverage allows it.
+A native moving panel may acquire a texture only after it settles. Refraction, reduced
+transparency and forced color preferences still apply. Removing an explicit
+marker resumes automatic discovery.
+
+Explicit markers remain available for background producers. Mark an opaque
+Canvas or video with `data-lenso-backdrop` only when its
+pixels represent the complete background of the glass, including the sampling
+margin. Keep it behind the lenses, with no intervening content. The owner is
+responsible for paint order and coverage. Use `data-lenso-backdrop="live"` on
+a boundary to keep the compositor in charge of mixed page content. Chromium
+can apply SVG refraction to live pages. WebKit keeps live material blur and
+rim lighting there. A bounded, supported marked DOM subtree can supply rim
+pixels while the center stays live. No page screenshot or screen permission
+is required.
+
+The iOS Regular material samples a sharper transmitted image and a broader
+scattering component from the same Canvas or video texture. The transmitted
+image follows the refracted coordinates continuously through the bevel.
+Dispersion affects only the scattered light. Opaque Regular media uses a
+rotated, symmetric sampling grid and weights light relative to black in
+light mode and white in dark mode. A luminance-dependent highlight follows
+the contour in CSS pixels. Clear, image and DOM rim sampling keep
+their own filtering. Damage bounds include the
+broader component even when the center looks sharp.
+
+Standalone glass surfaces share a WebGL 2 texture per source, including one
+decoded frame clock per video. Canvas defaults to polling while visible. For
+an editor that knows when its bitmap changes, signal completion instead.
+
+```ts
+canvas.dataset.lensoBackdrop = "frames";
+canvas.dispatchEvent(new Event("lenso-paint")); // full refresh
+// After a local edit, in backing-store pixels
+canvas.dispatchEvent(
+  new CustomEvent("lenso-paint", { detail: { x: 12, y: 40, width: 90, height: 48 } }),
+);
+```
+
+The first frame, a resize or invalid bounds can force a full upload. Pending
+local edits share one bounding rectangle. Edits outside all visible sampling
+regions can wait until a lens needs them. Moving only a lens over an unchanged
+signaled scene reuses the texture. When moving glass and updating a canvas
+in the same animation callback, signal the completed frame after both edits
+to give the renderer an explicit completion point.
+
+With default canvas polling, a pending poll can collect position changes
+and bitmap updates in one pass. If a lens moves after the poll, the renderer
+resamples immediately and queues the next poll behind the animation callback.
+That first frame can require an extra pass. Video and explicitly signaled
+sources keep their own update schedules.
+
+Eight or more non-overlapping, absolutely positioned glass siblings in a
+dedicated parent can share one presentation layer over a canvas. Contained
+labels and icons remain live DOM. Scrolling or translating the group preserves
+the surface while relative geometry stays fixed. Individually transformed or
+intersecting lenses keep their own outputs. The remaining lenses can still
+share if enough qualify. Unsupported foreground layouts and ordered scenes
+use independent outputs. The extra surface counts against the scene pixel
+budget.
+
+On full WebGL updates, eligible lenses draw at their final positions and
+the group is copied once. A one-pixel gutter preserves edge sampling when
+the display scales the canvas. Independent lenses share a separate row in
+the same pass when it fits. Before a split or partial update, the renderer
+restores local images from the shared frame. Oversized batches fall back
+to bounded strips.
+
+Keep the background origin-clean. Unready, unsupported, lost or over-budget
+standalone media returns to native paint. It never creates a second decoder
+or a full canvas copy per lens. Embedded media in a composite DOM replay,
+selection, labels, snapshots and fusion have separate compositing requirements.
+
+Experimental controls for owned scenes
+
+- `data-lenso-backend="webgpu"` on the source requests WebGPU. A failed
+  request tries WebGL 2. Inspect `data-glass-backend` on the output canvas.
+- `--lenso-glass-platform: macos` selects a macOS tone and blur calibration
+  for texture rendering. iOS is the default.
+- `data-lenso-layers="ordered"` on a canvas requires unique numeric
+  `data-lenso-layer` values on bare lenses, from bottom to top. It composites
+  covered interiors into the next sampling pass. It excludes DOM labels,
+  shadows and other intervening paint. Supply those in the source or use
+  live compositing. Changing the stack invalidates the ordered scene.
+- For browsers exposing `drawElementImage`, a dedicated
+  `<canvas content="drawable" data-lenso-backdrop="drawable">` can host
+  one full-size `drawable` child. Feature-detect before creating that layout.
+  The renderer never moves an existing subtree or synthesizes input events.
 
 Shader/Rust/HTML-in-Canvas comparisons remain in
 [`experiments/glass-route-lab`](../../experiments/glass-route-lab/README.md).
@@ -214,6 +545,86 @@ and opposing highlights in both themes. The light reference includes a +40 px
 Linear Burn inner shadow; a flat interior is not the acceptance criterion.
 The Web optical model approximates those effects and does not reproduce Figma's
 closed GLASS shader pixel for pixel.
+
+### Direct WebGL composition
+
+Use `createGlassScene` when the application draws the entire opaque background
+and can dedicate a WebGL 2 canvas to Glass. Create the scene before mounting
+controls. Place the transparent foreground immediately after the canvas under
+the same parent, with the controls as its direct children.
+
+The scene loads its texture renderer with the background so a menu can open
+before the trigger has painted its first lens. Keep the scene import inside
+the route that uses it. Ordinary glass controls still load the renderer on demand.
+
+```ts
+import { createGlassScene } from "@lenso/glass";
+
+// Size the backing store to the CSS size times devicePixelRatio first.
+const scene = createGlassScene(canvas, foreground);
+function repaint() {
+  return (
+    scene?.render((gl) => {
+      gl.clearColor(0.1, 0.25, 0.6, 1);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+    }) ?? false
+  );
+}
+repaint();
+// On teardown, unmount the controls and call scene?.dispose().
+```
+
+- The synchronous callback receives the context and the currently bound
+  framebuffer. Draw a complete opaque frame with row zero at the **top**.
+  Bind your own programs, textures and state each time. Do not retain the
+  target, modify Glass resources, or render into the default framebuffer.
+  A successful return accepts a frame for composition. Callback exceptions
+  propagate to the caller.
+- Optionally supply `scene.render(paint, paintScreen)`. When no visible lens
+  needs a texture, Glass can call `paintScreen(gl)` instead, with the default
+  framebuffer bound and row zero at the **bottom**. Draw the same opaque
+  image, flipping the vertical axis as needed. This skips the full-frame
+  blit during native backdrop animation. If a lens appears before the next
+  paint, Glass captures the preserved frame once for sampling.
+- Keep the source pixel-aligned and untransformed with no interleaved paint,
+  including pseudo-elements. Keep ancestors free of transforms and effects.
+  The application guarantees this paint order. Text, icons, shadows and
+  interactions remain in the DOM. Overlapping controls return to individual
+  outputs until separated. Mixed content, clipping or unsupported geometry
+  can also require local outputs. When the optical atlas or the 32 instance
+  slots fill up, Glass reuses them for the next batch in the same frame.
+  Only the first batch paints the background.
+- Inside an owned scene the Menu trigger and anchored main panel use the
+  live texture on WebKit and Chromium. Opening and closing keep the same
+  optical subscription. A panel can share presentation when its trigger
+  has fully faded, both are the only foreground controls and the displayed
+  corners resolve to circular arcs. Axis-aligned morphs and stacked parent
+  scaling use fractional bounds with analytic coverage. The nested popup
+  stays above the parent's text, rim and shadow in its own stacking context.
+  When the scene can scroll independently of a fixed popup, the popup
+  carries its own live texture output from the first frame. This keeps the
+  glass, rim and text together during asynchronous and elastic scrolling.
+  Rotation, interleaved paint and partial opacity also retain local presentation.
+  Outside a sampleable scene, the browser can still supply native material.
+- Wide Regular scattering can reuse neighboring samples in a half-resolution
+  RGBA16F atlas. Each tile stores the broad color and edge response, with
+  a border for dispersion. Transmission, refraction, highlights and final
+  coverage still run at the original lens resolution. Unsupported contexts,
+  pending shader links, narrow kernels and tiles that do not fit use the
+  full-resolution shader. No pixels are reused across producer frames.
+- Optical resolution follows the ordinary lens limit. The default
+  `coverage: "auto"` caches rounded path coverage by physical size and radius
+  on iOS and uses analytic antialiasing elsewhere. Explicit `"path"` and
+  `"analytic"` select the strategy. Shapes that do not fit the bounded mask
+  texture use analytic coverage.
+- Repaint after backing size changes and after WebGL context restoration.
+  Recreate your own GL resources on restoration. Handle an unavailable scene
+  or a false render result by keeping an independent background available.
+  A canvas that acquired WebGL cannot be reused for a 2D fallback. Dispose
+  before replacing the source. Disposal is idempotent and restores the prior
+  backdrop marker.
+
+Ordinary marked canvases, videos and DOM content do not require this API.
 
 ## Registered backgrounds
 
@@ -243,7 +654,8 @@ the same material is painted in place.
 ## Rendering architecture
 
 The selected production direction is TypeScript resource management, shared GPU
-shaders for supported backdrop sources, DOM controls and native CSS/SVG fallback.
+shaders and a Canvas 2D stage for sampleable sources, DOM controls and native
+CSS/SVG paint for unsupported inputs.
 `@lenso/glass` owns optics, resource lifetime and motion; UI SDK retains input,
 focus, keyboard and accessibility behavior. Material recipes remain versioned in
 `@lenso/tokens` and apply to every rendering path.
@@ -255,9 +667,8 @@ native surface remains available while GPU resources are being prepared or when
 a source cannot be represented faithfully. Animation retains the existing spring
 model and interruption behavior.
 
-This decision does not make every browser use the same backend today. The current
-GPU integration targets eligible Safari/WebKit sources; Chromium retains native
-SVG backdrop refraction. Broader GPU selection requires the same material,
+WebKit and Chromium can both use shared scenes for eligible local backgrounds.
+Chromium retains native SVG backdrop refraction for live pages. Broader GPU selection requires the same material,
 interaction, lifecycle and performance checks on the actual browser. Native
 Safari is a required acceptance target.
 
@@ -325,7 +736,7 @@ licenses and corresponding runtime sources/build configuration in `dist/source`.
 Rebuild within this repository using its pinned toolchain and lockfile. Publishing
 this package or its dependents requires a separately authorized release.
 
-## Default shared optical core
+## Specialized optical core for marked backgrounds
 
 Supported iOS/iPadOS 27 Small and Medium rounded rectangles now select the shared
 TypeScript + WebGL2 optical core automatically. Existing `attachGlass`, React refs
@@ -335,13 +746,12 @@ components. The runtime uses its existing background scheduler, capture atlas,
 visibility handling and dirty regions to feed the core. The comparison harness
 uses the same kernel from `renderer`, rather than retaining another shader copy.
 
-The current fast path requires default tint and optical settings, uniform circular
+This specialized fast path requires default tint and optical settings, uniform circular
 corners, DPR 1 or 2, unscaled axis-aligned geometry (allowing layout rounding), and self-contained opaque CSS
 paint with its entire optical sampling neighbourhood inside the marked source.
 Custom tints/optical parameters, fusion outlines, other profiles, transparent or
 arbitrary DOM backgrounds, content lenses and unsupported capture remain on the
-existing GPU/SVG/native path. This is a default cutover for supported input, not
-complete analytic coverage of every material or arbitrary page capture.
+general rendering paths described above, including shared backdrop scenes.
 
 The core initializes lazily, with TypeScript managing GPU resources and the
 retained shared GLSL shaders performing the optical work. The default import

@@ -10,13 +10,17 @@ without adding activation semantics. Inside `GlassContainer`, rendered geometry
 including this deformation participates in the shared fusion surface. Use
 `GlassContainer.Item` with `render` to keep a custom control's native element.
 
-Ordinary Glass uses 3px of frost by default. Chromium can filter the live page.
-In Safari, mark a sibling behind the surface with `data-lenso-backdrop`. A
-covering image, canvas or video supplies the whole face. A marked DOM scene
-supplies the bent rim and Safari frosts the real content in the middle. An
-unmarked background uses native frost and edge light. A DOM replay supports
-up to 256 elements and excludes embedded documents, custom elements and
-editable controls. Larger scenes can provide a marked image or canvas.
+Ordinary Glass uses 3px of frost by default. Existing components discover
+nearby backgrounds automatically, including on Safari. No provider, scene
+creation or background attribute is required. Covering images, canvases,
+video and supported DOM paint stacks can supply a refracted face. Keep
+existing `data-lenso-backdrop` markers for explicit source selection. An
+explicit DOM source may supply only the rim over a native frosted centre.
+
+Protected media, inaccessible cross-origin pixels, unsupported paint and
+ambiguous stacking can prevent sampling. In these cases the browser keeps
+painting the background with the available native material. Accessibility
+preferences still take precedence.
 
 The default bevel extends 30% of the shorter side, up to 36px. Set
 `--lg-glass-depth` to a fraction of half the shorter side, `--lg-glass-bend`

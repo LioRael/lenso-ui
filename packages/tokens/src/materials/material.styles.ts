@@ -63,8 +63,12 @@ export const liquidMaterialStyles = stylex.create({
     "--lg-bevel": "1",
     "--lg-splay": "var(--lenso-glass-splay, .2)",
     "--lg-blur": "var(--lenso-glass-small-blur, 15.3px)",
-    backgroundImage:
-      "var(--lenso-fusion-rim, var(--lg-rim, none)), var(--lenso-fusion-preference-paint, var(--lenso-glass-preference-paint, none))",
+    backgroundImage: {
+      default:
+        "var(--lenso-fusion-rim, var(--lg-rim, none)), var(--lenso-fusion-preference-paint, var(--lenso-glass-preference-paint, none))",
+      ":is(input[data-copy],textarea[data-copy])":
+        "var(--lenso-fusion-rim, var(--lg-rim, none)), var(--lenso-fusion-preference-paint, var(--lenso-glass-preference-paint, none)), var(--lg-field-texture, none)",
+    },
     backgroundSize: "var(--lenso-fusion-rim-size, 100% 100%)",
     backgroundPosition: "var(--lenso-fusion-rim-position, 0 0)",
     backgroundRepeat: "no-repeat",

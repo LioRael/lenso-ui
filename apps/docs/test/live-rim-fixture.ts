@@ -5,3 +5,4 @@ export {
   foregroundRimTiles,
 } from "../../../packages/glass/src/foreground-rim.js";
 export { sampleMenu } from "../../../packages/ui/src/utils/interaction/menu-shape.js";
+export { menuOpeningExtent } from "../../../packages/ui/src/utils/interaction/menu-curves.js";

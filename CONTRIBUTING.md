@@ -49,6 +49,7 @@ Common entrypoints:
 
 ```sh
 bun run dev:docs              # generate metadata, then serve workspace sources with HMR
+STYLEX_DEBUG=1 bun run dev:docs  # include StyleX source locations in data-style-src
 bun run dev:storybook         # prepare package builds, then start Storybook
 bun run --filter @lenso/ui test
 bun run --filter @lenso/ui typecheck

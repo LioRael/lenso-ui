@@ -290,6 +290,7 @@ class Group {
 }
 
 class Manager {
+  sceneOwners = 0;
   sources = new Map<HTMLElement, Source>();
   groups = new Map<string, Group>();
   failed = new Map<string, string>();
@@ -650,10 +651,25 @@ export function registerSharedBackdrop(
       native(entry, true);
       paint.entries.delete(entry);
       if (!paint.entries.size) owner.sources.delete(source);
-      if (!owner.sources.size) {
+      if (!owner.sources.size && !owner.sceneOwners) {
         owner.dispose();
         if (manager === owner) manager = undefined;
       } else owner.request();
+    },
+  };
+}
+
+// Atlas and media users share the same adapter, loss handling and lifetime.
+export function retainSceneDevice() {
+  const owner = (manager ??= new Manager());
+  owner.sceneOwners++;
+  return {
+    device: owner.device(),
+    release() {
+      if (--owner.sceneOwners === 0 && !owner.sources.size) {
+        owner.dispose();
+        if (manager === owner) manager = undefined;
+      }
     },
   };
 }

@@ -4,6 +4,9 @@ import { liquidMaterialStyles } from "@lenso/tokens/materials";
 /** Read preferences with native geometry, then apply them in the shared paint commit. */
 export function createNativePreferences(element: HTMLElement) {
   const property = "--lenso-glass-preference-paint";
+  const clarityProperty = "--lenso-glass-clarity";
+  const originalClarity = element.style.getPropertyValue(clarityProperty);
+  const clarityPriority = element.style.getPropertyPriority(clarityProperty);
   const original = element.style.getPropertyValue(property);
   const priority = element.style.getPropertyPriority(property);
   const forced = matchMedia("(forced-colors: active)");
@@ -17,6 +20,9 @@ export function createNativePreferences(element: HTMLElement) {
     if (!applied) return;
     applied = false;
     for (const name of ownedClasses ?? []) element.classList.remove(name);
+    if (originalClarity)
+      element.style.setProperty(clarityProperty, originalClarity, clarityPriority);
+    else element.style.removeProperty(clarityProperty);
     if (original) element.style.setProperty(property, original, priority);
     else element.style.removeProperty(property);
     element.removeAttribute("data-lenso-glass-preferences");
@@ -72,6 +78,8 @@ export function createNativePreferences(element: HTMLElement) {
         clear();
         return;
       }
+      if (element.style.getPropertyValue(clarityProperty) !== String(value.clarity))
+        element.style.setProperty(clarityProperty, String(value.clarity));
       if (element.style.getPropertyValue(property) !== value.paint)
         element.style.setProperty(property, value.paint);
       if (!element.hasAttribute("data-lenso-glass-preferences"))

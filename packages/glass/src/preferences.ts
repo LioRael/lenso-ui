@@ -1,6 +1,6 @@
 // Clear/tinted endpoint colors adapted from Glisse ios27, MIT, Copyright (c) 2026 Kelvin Zhang.
 /** Shared surface preferences; input, focus and keyboard behavior stay with the control. */
-function preferences(element: HTMLElement) {
+function preferences(element: HTMLElement, style = getComputedStyle(element)) {
   const explicit = element.closest("[data-contrast]")?.getAttribute("data-contrast");
   const forced = matchMedia("(forced-colors: active)").matches;
   const opaque =
@@ -8,10 +8,8 @@ function preferences(element: HTMLElement) {
     matchMedia("(prefers-reduced-transparency: reduce)").matches ||
     explicit === "increased" ||
     matchMedia("(prefers-contrast: more)").matches;
-  const value = parseFloat(
-    getComputedStyle(element).getPropertyValue("--lenso-glass-transparency"),
-  );
-  const tint = parseFloat(getComputedStyle(element).getPropertyValue("--lenso-glass-tint-amount"));
+  const value = parseFloat(style.getPropertyValue("--lenso-glass-transparency"));
+  const tint = parseFloat(style.getPropertyValue("--lenso-glass-tint-amount"));
   return {
     forced,
     amount: opaque ? 0 : Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 1,
@@ -28,21 +26,39 @@ export function glassIsOpaque(element: HTMLElement): boolean {
 }
 
 export function observeGlassPreferences(element: HTMLElement, update: () => void): () => void {
+  return observePreferences(element, () => update());
+}
+
+function observePreferences(element: HTMLElement, refresh: (acceptStyle: () => void) => void) {
+  // WebKit exposes the three transform-origin longhands separately in CSSOM.
   const presentation =
-    /^(?:transform(?:-origin)?|translate|scale|opacity|filter|clip-path|border(?:-(?:top-left|top-right|bottom-left|bottom-right))?-radius|--lg-(?:press-(?:scale|translate)|menu-(?:scale|translate|origin|(?:surface|trigger)-opacity)|switch-(?:x|fill|lift-[xy])|light-(?:x|y|radius|label)))\s*:/;
-  const inputs = (node: HTMLElement) =>
-    node.style.cssText
-      .split(";")
-      .map((rule) => rule.trim())
-      .filter(
-        (rule) =>
-          rule &&
-          !presentation.test(rule) &&
-          // Modal scroll locks change geometry, which the lens observers track separately.
-          !(node === node.ownerDocument.documentElement && /^overflow(?:-[xy])?\s*:/.test(rule)),
+    /^(?:anchor-name|pointer-events|transform(?:-origin(?:-[xyz])?)?|translate|scale|opacity|filter|clip-path|border(?:-(?:top-left|top-right|bottom-left|bottom-right))?-radius|--lg-(?:press-(?:scale|translate)|menu-(?:scale|translate|origin|(?:surface|trigger)-opacity)|switch-(?:x|fill|lift-[xy])|light-(?:x|y|radius|label)))$/;
+  // A fitted rim can contain a large data URL with embedded semicolons.
+  // Inspect property names before reading values. The optics we write back
+  // are outputs, not changes to the caller's material preferences.
+  const output = /^--lg-(?:filter|source-reach|rim|field-texture|foreground-(?:rim|shadow))$/;
+  const inputs = (node: HTMLElement) => {
+    const { style } = node;
+    let signature = "";
+    for (let i = 0; i < style.length; i++) {
+      const name = style.item(i);
+      if (presentation.test(name) || output.test(name)) continue;
+      // Popup placement and scroll locks are tracked by geometry observers.
+      if (
+        (name === "--available-height" || name === "--anchor-width") &&
+        node.dataset["lensoSlot"] === "menu-popup"
       )
-      .join(";");
+        continue;
+      if (node === node.ownerDocument.documentElement && /^overflow(?:-[xy])?$/.test(name))
+        continue;
+      const value = style.getPropertyValue(name);
+      signature += name + "\0" + value + "\0" + style.getPropertyPriority(name) + "\0";
+    }
+    return signature;
+  };
   const signatures = new WeakMap<HTMLElement, string>();
+  const acceptStyle = () => signatures.set(element, inputs(element));
+  const update = () => refresh(acceptStyle);
   const observer = new MutationObserver((records) => {
     let changed = false;
     const targets = new Set<HTMLElement>();
@@ -90,26 +106,26 @@ export function watchGlassPreferences(
   const priority = element.style.getPropertyPriority(property);
   let originalBlur = element.style.getPropertyValue("--lg-blur");
   let blurPriority = element.style.getPropertyPriority("--lg-blur");
-  const measuredBlur = parseFloat(getComputedStyle(element).getPropertyValue("--lg-blur"));
-  let regularBlur = Number.isFinite(measuredBlur) ? measuredBlur : 3;
+  let regularBlur = 3;
   let appliedBlur: string | undefined;
   let opticalPreference = "";
   let detach: (() => void) | undefined;
   const attribute = (name: string, enabled: boolean) => {
     if (element.hasAttribute(name) !== enabled) element.toggleAttribute(name, enabled);
   };
-  const update = () => {
+  const update = (acceptStyle: () => void) => {
     if (!element.isConnected) {
       detach?.();
       detach = undefined;
       return;
     }
-    const { forced, amount, tint: tintAmount } = preferences(element);
+    const style = getComputedStyle(element);
+    const { forced, amount, tint: tintAmount } = preferences(element, style);
     const callerBlur = element.style.getPropertyValue("--lg-blur");
-    if (appliedBlur !== undefined && callerBlur !== appliedBlur) {
+    if (callerBlur !== appliedBlur) {
       originalBlur = callerBlur;
       blurPriority = element.style.getPropertyPriority("--lg-blur");
-      const changedBlur = parseFloat(getComputedStyle(element).getPropertyValue("--lg-blur"));
+      const changedBlur = parseFloat(style.getPropertyValue("--lg-blur"));
       if (Number.isFinite(changedBlur)) regularBlur = changedBlur;
     }
     const tint =
@@ -120,8 +136,7 @@ export function watchGlassPreferences(
       : tint
         ? "var(--lenso-control-tint, var(--lenso-tint))"
         : "var(--lenso-material-solid, var(--lenso-background-primary))";
-    const dark =
-      getComputedStyle(element).getPropertyValue("--lenso-material-action-mode").trim() === "dark";
+    const dark = style.getPropertyValue("--lenso-material-action-mode").trim() === "dark";
     const endpoint = dark ? "rgb(30 30 32 / .95)" : "rgb(247 247 249 / .96)";
     const wash = (color: string, amount: number) => {
       const mixed = `color-mix(in srgb, ${color} ${amount * 100}%, transparent)`;
@@ -137,16 +152,15 @@ export function watchGlassPreferences(
     // Opacity covers the selected material; it does not select a different material.
     const clear = !tint ? Math.max(0, 1 - tintAmount * 2) : 0;
     const face = "1";
-    if (element.style.getPropertyValue("--lenso-glass-clarity") !== String(clear))
-      element.style.setProperty("--lenso-glass-clarity", String(clear));
-    const profile = getComputedStyle(element).getPropertyValue("--apple-material-profile");
+    const profile = style.getPropertyValue("--apple-material-profile");
     const blur = profile.includes("knob")
       ? regularBlur
       : regularBlur + (Math.min(regularBlur, 1.3) - regularBlur) * clear;
-    const refract = glassRefracts(getComputedStyle(element));
+    const refract = glassRefracts(style);
     const nextOptics = `${blur}:${clear}:${refract}`;
-    if (element.style.getPropertyValue("--lg-blur") !== `${blur}px`)
-      element.style.setProperty("--lg-blur", `${blur}px`);
+    if (element.style.getPropertyValue("--lenso-glass-clarity") !== String(clear))
+      element.style.setProperty("--lenso-glass-clarity", String(clear));
+    if (callerBlur !== `${blur}px`) element.style.setProperty("--lg-blur", `${blur}px`);
     appliedBlur = `${blur}px`;
     if (element.style.getPropertyValue(faceProperty) !== face)
       element.style.setProperty(faceProperty, face);
@@ -154,6 +168,9 @@ export function watchGlassPreferences(
       element.style.setProperty(property, paint);
     attribute("data-lenso-glass-preferences", amount < 1 || tintAmount !== 0.5);
     attribute("data-lenso-glass-opaque", amount === 0);
+    // Record only our own writes. The optical attachment can synchronously
+    // change caller inputs, which still need to reach the observer.
+    acceptStyle();
     if (amount === 0) {
       detach?.();
       detach = undefined;
@@ -166,7 +183,7 @@ export function watchGlassPreferences(
       detach ??= attach(refract);
     }
   };
-  const stopObserving = observeGlassPreferences(element, update);
+  const stopObserving = observePreferences(element, update);
   return () => {
     stopObserving();
     detach?.();

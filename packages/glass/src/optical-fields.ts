@@ -4,7 +4,7 @@
  * Modified: worker-safe field preparation and shared geometry samples.
  */
 import { appleShade, appleContour, uniformFusionShade } from "./apple-material.js";
-import { encodeImageData, encodeOpticalMap } from "./canvas.js";
+import { encodeImageData, encodeOpticalMap, encodePanelImage } from "./canvas.js";
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
@@ -93,6 +93,7 @@ export async function maps(
   const density = shape.appleMode ? 2 : Math.min(globalThis.devicePixelRatio || 1, 2);
   const bezel = shape.bezel ?? clamp(Math.min(width, height) * 0.12, 4, 10);
   const thickness = shape.thickness ?? clamp(Math.min(width, height) * 0.2, 8, 24);
+  const anchor = anchorProfile(width, height, shape, bezel);
   const { samples, maximum } = profile(bezel, thickness);
   const baseSamples = geometry ? profile(bezel, 0).samples : undefined;
   const slopeSamples = geometry
@@ -102,19 +103,21 @@ export async function maps(
   const pixelWidth = Math.ceil(width * density);
   const pixelHeight = Math.ceil(height * density);
   const field = rimOnly ? undefined : new ImageData(pixelWidth, pixelHeight);
-  const shine = new ImageData(pixelWidth, pixelHeight);
+  // Selection and spectral saturation still consume the mask even
+  // when the foreground or a fusion plane supplies its own rim.
+  const shine =
+    outputs.rim !== false || selection || shape.saturation > 1
+      ? new ImageData(pixelWidth, pixelHeight)
+      : undefined;
   const outline =
     geometry && outputs.silhouette !== false ? new ImageData(pixelWidth, pixelHeight) : undefined;
   const magnify = !rimOnly && shape.zoom > 1 ? new ImageData(pixelWidth, pixelHeight) : undefined;
   const fieldBytes = field?.data;
-  const shineBytes = shine.data;
+  const shineBytes = shine?.data;
   const outlineBytes = outline?.data;
   const magnifyBytes = magnify?.data;
   const reach = Math.max(width, height) / 2;
   const direction = selection ? 1 : -1;
-  // A shared fusion plane draws its rim separately. Keep the highlight field
-  // when the SVG material itself consumes it for spectral edge saturation.
-  const highlightNeeded = outputs.rim !== false || selection || shape.saturation > 1;
   const angle = (shape.lightAngle * Math.PI) / 180;
   const lightX = Math.sin(angle);
   const lightY = Math.cos(angle);
@@ -170,14 +173,8 @@ export async function maps(
 
     let shift = 0;
     if (fieldBytes && distance >= 0 && distance < bezel) {
-      if (shape.anchorEdge && shape.level > 0) {
-        const clearance = Math.min(width, height) * 0.08;
-        const band = Math.max(0, bezel - clearance);
-        const progress = band ? clamp((distance - clearance) / band, 0, 1) : 0;
-        // The bounded slope keeps strokes joined and prevents the field folding back.
-        shift =
-          (band * 0.22 * (shape.edgeStrength ?? 1) * Math.sin(Math.PI * progress)) /
-          (shape.level * (1 + shape.dispersion * 0.1));
+      if (anchor) {
+        shift = anchor.shift(distance);
       } else {
         const sample = (distance / bezel) * (samples.length - 1);
         const lower = Math.floor(sample);
@@ -220,7 +217,7 @@ export async function maps(
       magnifyBytes![i + 3] = 255;
     }
 
-    if (!highlightNeeded) return;
+    if (!shineBytes) return;
     const light =
       shape.lightIntensity === undefined ? -(nx + ny) * Math.SQRT1_2 : nx * lightX - ny * lightY;
     const glint = Math.max(light, 0) ** exponent;
@@ -271,7 +268,7 @@ export async function maps(
     shineBytes[i + 3] = Math.round(clamp(alpha, 0, 1) * 255);
   };
   const fieldWords = fieldBytes && new Uint32Array(fieldBytes.buffer);
-  const shineWords = new Uint32Array(shineBytes.buffer);
+  const shineWords = shineBytes && new Uint32Array(shineBytes.buffer);
   const px = (x: number) => ((x + 0.5) * width) / pixelWidth - width / 2;
   let straightStart = Math.max(0, Math.ceil((radius * pixelWidth) / width - 0.5));
   let straightEnd = Math.min(
@@ -304,7 +301,7 @@ export async function maps(
     const row = y * pixelWidth;
     if (repeatCenter && straightY && centerRow >= 0) {
       fieldWords?.copyWithin(row, centerRow, centerRow + pixelWidth);
-      shineWords.copyWithin(row, centerRow, centerRow + pixelWidth);
+      shineWords?.copyWithin(row, centerRow, centerRow + pixelWidth);
       continue;
     }
     for (let x = 0; x < pixelWidth; x++) {
@@ -313,7 +310,7 @@ export async function maps(
       // Magnification depends on x, so that field keeps the original path.
       if (!geometry && !magnify && !straightY && x === straightStart && straightEnd > x) {
         fieldWords?.fill(fieldWords[row + x]!, row + x + 1, row + straightEnd);
-        shineWords.fill(shineWords[row + x]!, row + x + 1, row + straightEnd);
+        shineWords?.fill(shineWords[row + x]!, row + x + 1, row + straightEnd);
         x = straightEnd - 1;
       }
     }
@@ -322,8 +319,12 @@ export async function maps(
 
   const encode = geometry ? encodeOpticalMap : encodeImageData;
   const [displacement, highlight, zoomMap, contour, shade, silhouette] = await Promise.all([
-    field ? encode(field) : "",
-    highlightNeeded ? encode(shine) : "",
+    field
+      ? !geometry && shape.materialForeground
+        ? encodePanelImage(field, shape.materialProfile)
+        : encode(field)
+      : "",
+    shine ? encode(shine) : "",
     !rimOnly && magnify ? encodeImageData(magnify) : undefined,
     material && outputs.contour !== false
       ? appleContour(
@@ -371,3 +372,20 @@ export async function maps(
 }
 
 export type OpticalFields = Awaited<ReturnType<typeof maps>>;
+
+export function anchorProfile(width: number, height: number, shape: Shape, bezel: number) {
+  if (!shape.anchorEdge || shape.level <= 0) return;
+  const clearance = Math.min(width, height) * 0.08;
+  const band = Math.max(0, bezel - clearance);
+  // The bounded slope keeps strokes joined and prevents the field folding back.
+  const strength = band * 0.22 * (shape.edgeStrength ?? 1);
+  const scale = shape.level * (1 + shape.dispersion * 0.1);
+  return {
+    clearance,
+    amplitude: strength / scale,
+    shift(distance: number) {
+      const progress = band ? clamp((distance - clearance) / band, 0, 1) : 0;
+      return (strength * Math.sin(Math.PI * progress)) / scale;
+    },
+  };
+}

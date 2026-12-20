@@ -72,7 +72,12 @@ export function ScrollableExampleScene({
     [],
   );
   const scene = (
-    <section {...props} ref={ref} tabIndex={props.tabIndex ?? (scrollable ? 0 : undefined)} />
+    <section
+      data-lenso-glass-scope=""
+      {...props}
+      ref={ref}
+      tabIndex={props.tabIndex ?? (scrollable ? 0 : undefined)}
+    />
   );
   return registerMenuBackdrop ? (
     <GlassBackdropSourceContext value={source}>{scene}</GlassBackdropSourceContext>

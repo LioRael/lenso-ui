@@ -1,47 +1,50 @@
 // Optical equations adapted from the retained renderer (MIT).
 // Copyright (c) 2026 Kelvin Zhang. Modified: compute fields and exact CPU repair.
+import { createFusionUpload, fusionSample, fusionShader } from "./scene-fusion.js";
 import { encodeCanvas } from "./canvas.js";
-import { profile } from "./optical-fields.js";
+import { anchorProfile, profile } from "./optical-fields.js";
 import { uniformFusionShade } from "./apple-material.js";
 import { fusionGeometry } from "./fusion-geometry.js";
 import type { FusionFieldInput, FusionFields } from "./fusion-fields.js";
 
 const fragment = `#version 300 es
 precision highp float;
+precision highp int;
+#define FUSION_REPAIR
+uniform float distanceError;
+${fusionShader}
 uniform vec2 size,pixels;
-uniform int count;
-uniform float blend,bezel,thickness,maximum,distanceError;
-uniform vec4 rects[16];uniform float radii[16];
-uniform sampler2D profiles;
+uniform float bezel,thickness,maximum;
+uniform highp sampler2D profiles;
+uniform float clearance,amplitude;
 out vec4 color;
 void main(){
  vec2 p=gl_FragCoord.xy*size/pixels;
- float distance=0.,localThickness=0.,minRadial=1e20;vec2 normal=vec2(0.);
- for(int i=0;i<count;i++){
-  vec2 halfSize=rects[i].zw*.5,local=p-rects[i].xy-halfSize;
-  vec2 q=abs(local)-(halfSize-vec2(radii[i])),outside=max(q,vec2(0.));
-  float radial=length(outside);minRadial=min(minRadial,radial);
-  float d=radii[i]-radial-min(max(q.x,q.y),0.);
-  float weight=i==0?1.:blend>0.?clamp(.5+.5*(d-distance)/blend,0.,1.):d>distance?1.:0.;
-  vec2 n=radial>0.?outside/radial*sign(local):q.x>q.y?vec2(sign(local.x),0.):vec2(0.,sign(local.y));
-  distance=i==0?d:distance*(1.-weight)+d*weight+blend*weight*(1.-weight);
-  normal=normal*(1.-weight)+n*weight;
-  localThickness=localThickness*(1.-weight)+clamp(min(rects[i].z,rects[i].w)*.2,8.,24.)*weight;
- }
- float norm=length(normal);if(norm>0.)normal/=norm;
+ float localThickness,minRadial,norm;
+ vec3 result=unionField(p,localThickness,minRadial,norm);
+ float distance=result.z;
+ vec2 normal=result.xy;
  float shift=0.,slope=0.;
  if(distance>=0.&&distance<bezel){
+  if(clearance>=0.){
+    float band=bezel-clearance;
+    if(band>0.){
+      shift=amplitude*sin(3.14159265*max(0.,distance-clearance)/band);
+      slope=abs(amplitude)*3.14159265/band;
+    }
+  }else{
   float at=distance/bezel*127.;int lower=int(floor(at)),upper=min(lower+1,127);
   vec3 a=texelFetch(profiles,ivec2(lower,0),0).rgb,b=texelFetch(profiles,ivec2(upper,0),0).rgb;
   float lo=localThickness==thickness?a.r:a.g+a.b*localThickness;
   float hi=localThickness==thickness?b.r:b.g+b.b*localThickness;
   shift=lo+(hi-lo)*(at-float(lower));slope=abs(hi-lo)*127./bezel;
+  }
  }
  vec2 raw=vec2(127.5)-normal*shift/maximum*127.5;
- float normalError=(1e-5+4.*distanceError*(1./max(minRadial,1.)+1./max(blend,1.)))/max(norm,.001);
+ float normalError=(1e-5+4.*distanceError*(1./max(minRadial,1.)+1./max(blendRadius,1.)))/max(norm,.001);
  float uncertainty=.0001+127.5/maximum*(slope*distanceError+abs(shift)*normalError+abs(shift)*1e-5);
- bool boundary=abs(distance)<4.*distanceError||abs(distance-bezel)<4.*distanceError;
- bool quantized=distance>=0.&&distance<bezel&&(norm<.001||any(lessThanEqual(abs(fract(raw)-vec2(.5)),vec2(uncertainty))));
+ bool boundary=minRadial<0.||abs(distance)<4.*distanceError||abs(distance-bezel)<4.*distanceError;
+ bool quantized=distance>=max(0.,clearance-4.*distanceError)&&distance<bezel&&(norm<.001||any(lessThanEqual(abs(fract(raw)-vec2(.5)),vec2(uncertainty))));
  color=vec4(clamp(floor(raw+vec2(.5)),vec2(0.),vec2(255.)),boundary||quantized?255.:128.,255.)/255.;
 }
 `;
@@ -83,8 +86,8 @@ async function renderer() {
     return locations.get(name)!;
   };
   const limit = gl.getParameter(gl.MAX_RENDERBUFFER_SIZE) as number;
-  const rects = new Float32Array(64),
-    radii = new Float32Array(16);
+  const maxMembers = gl.getParameter(gl.MAX_TEXTURE_SIZE) as number;
+  const setGeometry = createFusionUpload(gl, program, false);
   const texture = gl.createTexture()!;
   gl.bindTexture(gl.TEXTURE_2D, texture);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
@@ -105,8 +108,12 @@ async function renderer() {
       pixelWidth = Math.ceil(width * 2),
       pixelHeight = Math.ceil(height * 2),
       byteLength = pixelWidth * pixelHeight * 4;
-    if (pixelWidth > limit || pixelHeight > limit)
-      throw new Error("Fusion field exceeds GL limits");
+    if (
+      pixelWidth > limit ||
+      pixelHeight > limit ||
+      input.shapes.length + Number(input.grouped) > maxMembers
+    )
+      return;
     if (canvas.width < pixelWidth) canvas.width = 2 ** Math.ceil(Math.log2(pixelWidth));
     if (canvas.height < pixelHeight) canvas.height = 2 ** Math.ceil(Math.log2(pixelHeight));
     gl.viewport(0, 0, pixelWidth, pixelHeight);
@@ -125,23 +132,16 @@ async function renderer() {
       maximum = fitted.maximum;
       recipe = key;
     }
-    input.shapes.forEach((s, i) => {
-      rects.set([s.x, s.y, s.width, s.height], i * 4);
-      radii[i] = s.radius;
-    });
-    gl.uniform4fv(loc("rects"), rects);
-    gl.uniform1fv(loc("radii"), radii);
+    setGeometry(fusionSample(input.shapes, input.spacing, input.grouped));
     gl.uniform2f(loc("size"), width, height);
     gl.uniform2f(loc("pixels"), pixelWidth, pixelHeight);
-    gl.uniform1i(loc("count"), input.shapes.length);
+    const anchor = anchorProfile(width, height, shape, bezel);
     for (const [name, value] of Object.entries({
-      blend: Math.min(
-        ...input.shapes.map((s) => Math.min(s.width, s.height)),
-        Math.max(0, input.spacing),
-      ),
       bezel,
       thickness,
       maximum,
+      clearance: anchor?.clearance ?? -1,
+      amplitude: anchor?.amplitude ?? 0,
       distanceError: (Math.max(width, height) * input.shapes.length) / 1048576,
     }))
       gl.uniform1f(loc(name), value);
@@ -169,7 +169,7 @@ async function renderer() {
     if (bytes.length !== byteLength) bytes = new Uint8ClampedArray(byteLength);
     gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, bytes);
     gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
-    const sample = fusionGeometry(input.shapes, input.spacing);
+    const sample = fusionGeometry(input.shapes, input.spacing, input.grouped);
     let corrected = 0;
     for (let i = 0; i < bytes.length; i += 4) {
       if (bytes[i + 2] !== 255) continue;
@@ -182,15 +182,18 @@ async function renderer() {
       );
       let shift = 0;
       if (point.distance >= 0 && point.distance < bezel) {
-        const at = (point.distance / bezel) * 127,
-          lower = Math.floor(at),
-          upper = Math.min(lower + 1, 127),
-          t = point.thickness;
-        const lo =
-          t !== undefined && t !== thickness ? base[lower]! + slope[lower]! * t : samples[lower]!;
-        const hi =
-          t !== undefined && t !== thickness ? base[upper]! + slope[upper]! * t : samples[upper]!;
-        shift = lo + (hi - lo) * (at - lower);
+        if (anchor) shift = anchor.shift(point.distance);
+        else {
+          const at = (point.distance / bezel) * 127,
+            lower = Math.floor(at),
+            upper = Math.min(lower + 1, 127),
+            t = point.thickness;
+          const lo =
+            t !== undefined && t !== thickness ? base[lower]! + slope[lower]! * t : samples[lower]!;
+          const hi =
+            t !== undefined && t !== thickness ? base[upper]! + slope[upper]! * t : samples[upper]!;
+          shift = lo + (hi - lo) * (at - lower);
+        }
       }
       bytes[i] = Math.round(127.5 + ((-point.nx * shift) / maximum) * 127.5);
       bytes[i + 1] = Math.round(127.5 + ((-point.ny * shift) / maximum) * 127.5);
@@ -222,40 +225,40 @@ export function createGPUFusionFields() {
     prepare(input: FusionFieldInput, plane: number) {
       active.add(plane);
       const { shape } = input;
-      const rows = fusionGeometry(input.shapes, input.spacing, input.grouped).materialRows;
       if (
         unavailable ||
         !input.unified ||
-        input.grouped ||
-        input.shapes.length > 16 ||
         !input.shapes.length ||
-        input.shapes.some((s) => s.corners) ||
         !shape.appleMode ||
         shape.zoom !== 1 ||
-        shape.saturation > 1 ||
-        shape.anchorEdge
+        shape.saturation > 1
       )
         return Promise.resolve(undefined);
-      const shade = uniformFusionShade(
-        input.width,
-        input.height,
-        2,
-        {
-          mode: shape.appleMode,
-          tint: shape.materialTint,
-          profile: shape.materialProfile,
-          size: shape.materialSize,
-          clarity: shape.materialClarity,
-          surface: shape.materialSurface,
-        },
-        rows,
-      );
+      const shade =
+        shape.materialSurface === "group"
+          ? undefined
+          : uniformFusionShade(
+              input.width,
+              input.height,
+              2,
+              {
+                mode: shape.appleMode,
+                tint: shape.materialTint,
+                profile: shape.materialProfile,
+                size: shape.materialSize,
+                clarity: shape.materialClarity,
+                surface: shape.materialSurface,
+              },
+              fusionGeometry(input.shapes, input.spacing, input.grouped).materialRows,
+            );
       if (!shade && shape.materialSurface !== "group") return Promise.resolve(undefined);
       const job = queue.then(async () => {
         if (!active.has(plane)) return undefined;
         try {
           render ??= await renderer();
-          const { source, scale, corrected } = await render(input);
+          const result = await render(input);
+          if (!result) return;
+          const { source, scale, corrected } = result;
           const fields: FusionFields = {
             displacement: source,
             highlight: "",

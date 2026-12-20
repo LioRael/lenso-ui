@@ -122,7 +122,12 @@ export function GlassLab({ locale }: { locale: "en" | "cn" }) {
       </header>
       <main id="main-content" {...stylex.props(s.main)}>
         <div {...stylex.props(s.intro)}>
-          <h1 {...stylex.props(s.title)}>Liquid Glass</h1>
+          <div {...stylex.props(s.labHeading)}>
+            <h1 {...stylex.props(s.title)}>Liquid Glass</h1>
+            <Link render={<NextLink href={`/${locale}/glass-lab?gpu=1`} />}>
+              {cn ? "体验 GPU 直接合成 →" : "Try GPU composition →"}
+            </Link>
+          </div>
           <p {...stylex.props(s.description)}>
             {cn ? "拖动、靠近、按住，再松开。" : "Drag closer. Press, hold, and release."}
           </p>
@@ -134,7 +139,6 @@ export function GlassLab({ locale }: { locale: "en" | "cn" }) {
           >
             <img
               src={`/assets/demo/photos/${scene}.jpg`}
-              data-lenso-backdrop=""
               alt={cn ? "玻璃控件后的风景照片" : "A landscape behind the glass controls"}
               {...stylex.props(s.photo)}
             />

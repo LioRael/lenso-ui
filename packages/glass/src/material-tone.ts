@@ -95,3 +95,33 @@ fn calibratedTone(c:vec3f,amount:f32,clarity:f32,dark:f32)->vec3f{
  return mix(clamp(vec3f(b)+(c-vec3f(y))*g,vec3f(0),vec3f(1)),toneLinear(c,.793,1.205,1.117),clarity);
 }`;
 }
+
+// Light and dark Regular / Clear endpoints fitted against native macOS
+// capsules. sRGB luma gain, offset in 8-bit levels and chroma gain.
+const regularLight = [0.401, 139, 0.78] as const;
+const regularDark = [0.59, 45, 0.875] as const;
+const clearLight = [0.668, 73.3, 0.759] as const;
+const clearDark = [0.706, 26.7, 0.802] as const;
+
+export function desktopToneParameters(dark: boolean, clarity: number) {
+  const low = dark ? regularDark : regularLight;
+  const high = dark ? clearDark : clearLight;
+  return {
+    gain: mix(low[0], high[0], clarity),
+    bias: mix(low[1], high[1], clarity) / 255,
+    chroma: mix(low[2], high[2], clarity),
+  };
+}
+
+export function desktopToneShader(language: "glsl" | "wgsl") {
+  const gl = language === "glsl";
+  const vec = gl ? "vec3" : "vec3f";
+  const fit = (a: number, b: number, c: number) => `${vec}(${a},${(b / 255).toFixed(7)},${c})`;
+  return `${gl ? "vec3 desktopTone(vec3 color,float clarity,float dark)" : "fn desktopTone(color:vec3f,clarity:f32,dark:f32)->vec3f"}{
+ ${gl ? vec : "let"} regular=mix(${fit(...regularLight)},${fit(...regularDark)},dark);
+ ${gl ? vec : "let"} clearFit=mix(${fit(...clearLight)},${fit(...clearDark)},dark);
+ ${gl ? vec : "let"} paramsFit=mix(regular,clearFit,clarity);
+ ${gl ? "float" : "let"} gray=dot(color,${vec}(0.3333333));
+ return clamp(${vec}(gray*paramsFit.x+paramsFit.y)+(color-${vec}(gray))*paramsFit.z,${vec}(0.0),${vec}(1.0));
+}`;
+}

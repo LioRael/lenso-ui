@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { chromium, webkit } from "playwright";
+import { openMenuFixture } from "./menu-fixture-page.mjs";
 
 const base = process.env.DOCS_URL ?? "http://127.0.0.1:4337";
 // Timeline unit tests cannot detect a component replacing its presenter on reopen.
@@ -14,18 +15,10 @@ for (const [engine, type] of [
       const page = await browser.newPage({ viewport: { width, height: 1000 } });
       const errors = [];
       page.on("pageerror", (error) => errors.push(error.message));
-      await page.goto(`${base}/cn/docs/react/components/menu`, { waitUntil: "domcontentloaded" });
-      await page.getByRole("button", { name: "Actions", exact: true }).waitFor();
-      await page.waitForFunction(() => {
-        const trigger = document.querySelector('button[aria-label="Actions"]');
-        return trigger && Object.keys(trigger).some((key) => key.startsWith("__reactProps$"));
-      });
+      await openMenuFixture(page, base);
       await page.evaluate(async () => {
         const { mount } = await import("/test/menu-close-fixture.tsx");
-        for (const child of document.body.children)
-          if (child instanceof HTMLElement) child.hidden = true;
-        const host = document.createElement("div");
-        document.body.append(host);
+        const host = document.querySelector("#fixture");
         window.mountCase = (kind, controlled = false) => {
           window.dispose?.();
           window.dispose = mount(host, kind, "light", controlled);
@@ -34,7 +27,7 @@ for (const [engine, type] of [
       const now = Date.now();
       await page.clock.install({ time: new Date(now) });
       await page.clock.pauseAt(new Date(now + 1000));
-      for (const kind of ["text", "icon", "select", "select-anchored"]) {
+      for (const kind of ["text", "retained", "icon", "select", "select-anchored"]) {
         await page.evaluate((kind) => window.mountCase(kind), kind);
         const select = kind.startsWith("select");
         const trigger = page.getByRole(select ? "combobox" : "button", {
@@ -71,9 +64,48 @@ for (const [engine, type] of [
           );
         await page.clock.runFor(700);
         assert.equal(await popup.getAttribute("data-menu-morphing"), null);
+        if (kind === "icon") {
+          // A visible reversal misses the trigger-only rebound. Once hidden,
+          // the circular panel should stop resizing and still reopen in place.
+          await page.keyboard.press("Escape");
+          await page.clock.runFor(336);
+          const hidden = await handle.evaluate(measure);
+          assert.equal(hidden.opacity, 0);
+          const transform = await trigger.evaluate((node) => node.style.transform);
+          await page.clock.runFor(96);
+          assert.notEqual(await trigger.evaluate((node) => node.style.transform), transform);
+          assert.equal((await handle.evaluate(measure)).width, hidden.width);
+          await trigger.click({ force: true });
+          await page.clock.runFor(700);
+          assert.equal((await handle.evaluate(measure)).opacity, 1);
+          assert.equal(await popup.getAttribute("data-menu-morphing"), null);
+        }
         await page.keyboard.press("Escape");
         await page.clock.runFor(700);
         assert.equal(await trigger.evaluate((e) => document.activeElement === e), true);
+        if (kind === "retained") {
+          // A detached panel releases its canvases automatically. The same
+          // mounted node must release its contour and remeasure on reopen.
+          assert.ok(
+            await handle.evaluate(
+              (e) => e.isConnected && e.hidden && !e.querySelector("canvas[data-lenso-live-rim]"),
+            ),
+          );
+          await trigger.press("Enter");
+          await page.clock.runFor(700);
+          assert.ok(
+            await handle.evaluate(
+              (e) => !e.hidden && e.querySelector("[data-material-resting]") !== null,
+            ),
+          );
+          await page.keyboard.press("Escape");
+          await page.clock.runFor(700);
+          assert.ok(
+            await handle.evaluate(
+              (e) => e.hidden && !e.querySelector("canvas[data-lenso-live-rim]"),
+            ),
+          );
+        }
         console.log("PASS", engine, width, kind, "interrupted return retains its visible pose");
       }
       // An external prop update never calls Base UI's onOpenChange dismissal hook.

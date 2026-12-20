@@ -3,8 +3,22 @@
  * Copyright (c) 2026 Kelvin Zhang. SPDX-License-Identifier: MIT
  * Modified: reference-counted lifetime, UI SDK/StyleX composition and opt-in Apple optics.
  */
+import {
+  fusionSubscriptions,
+  layerOwner,
+  localLayers,
+  parentFrames,
+  watchAutomaticBackdrop,
+  opaquePaint,
+} from "./automatic-backdrop.js";
+import { anchoredScene } from "./scene-owner.js";
 import { appendAppleMaterial } from "./apple-material.js";
-import { foregroundRim, foregroundRimShadow, hasForegroundRim } from "./foreground-rim.js";
+import {
+  foregroundRim,
+  foregroundRimShadow,
+  hasForegroundRim,
+  prepareForegroundRimTiles,
+} from "./foreground-rim.js";
 import {
   maps,
   surfaceBezel,
@@ -19,9 +33,19 @@ export {
   type GeometrySampler,
   type OpticalFields,
 } from "./optical-fields.js";
-import { findBackdrop, copyBackdrop, watchBackdropMarks, watchCopy } from "./backdrop.js";
+import {
+  attachBackdropTexture,
+  findBackdrop,
+  copyBackdrop,
+  watchBackdropMarks,
+  watchCopy,
+} from "./backdrop.js";
 import { paintBackdrop } from "./panel-backdrop.js";
-import { materialBackdropTone, paintMaterialBackdrop } from "./backdrop-paints.js";
+import {
+  materialBackdropTone,
+  paintMaterialBackdrop,
+  paintSceneFallback,
+} from "./backdrop-paints.js";
 import {
   glassIsOpaque,
   glassRefracts,
@@ -34,6 +58,7 @@ import { whenNearViewport } from "./initial-visibility.js";
 import { createResizableFilter } from "./resizable-filter.js";
 import { afterGeometrySettles } from "./settled-geometry.js";
 import { createLiveRim } from "./live-rim.js";
+import { prepareLiveRim, type RimLayout } from "./live-rim-gpu.js";
 import { createNativeEditorRim } from "./native-editor-rim.js";
 import { splitFilter } from "./filter-split.js";
 
@@ -111,7 +136,7 @@ async function lens(
   selection: boolean,
   shape: Shape,
   filtered = true,
-): Promise<Lens> {
+): Promise<Lens | undefined> {
   const density = shape.appleMode ? 2 : Math.min(devicePixelRatio || 1, 2);
   const opticalKey = Object.values({ width, height, radius, selection, ...shape, density }).join(
     "-",
@@ -139,11 +164,18 @@ async function lens(
       (lenses.has(opticalKey) || spareLenses.has(opticalKey) || pendingLenses.has(opticalKey))
     )
       return lens(width, height, radius, selection, shape);
-    pending = buildLens(width, height, radius, selection, shape, key, filtered);
+    pending = buildLens(width, height, radius, selection, shape, key, filtered).finally(() =>
+      pendingLenses.delete(key),
+    );
     pendingLenses.set(key, pending);
-    void pending.finally(() => pendingLenses.delete(key));
   }
-  const result = await pending;
+  // WebKit cancels in-flight PNG decodes on navigation. Preserve the
+  // currently displayed lens and allow the next fit to rebuild this key.
+  const result = await pending.catch((error: unknown) => {
+    if (error instanceof DOMException && error.name === "EncodingError") return undefined;
+    throw error;
+  });
+  if (!result) return;
   result.users++;
   return result;
 }
@@ -161,14 +193,16 @@ async function buildLens(
   fieldBox?: { x: number; y: number; width: number; height: number },
 ): Promise<Lens> {
   shape = { ...shape, materialForeground: !selection && !geometry && hasForegroundRim(shape) };
-  const [prepared, foreground] = await Promise.all([
-    fields ?? maps(width, height, radius, selection, shape, geometry, !filtered),
-    !selection && !geometry && hasForegroundRim(shape)
-      ? foregroundRim(width, height, radius, shape)
-      : undefined,
-  ]);
-  const { displacement, highlight, zoom, scale, shade, contour, silhouette } = prepared;
+  // When CSS paints a separate rim, the generic highlight is only
+  // needed by a filter that consumes it as an edge saturation mask.
+  const foregroundImage = shape.materialForeground
+    ? foregroundRim(width, height, radius, shape)
+    : undefined;
   if (!filtered) {
+    const foreground = await foregroundImage;
+    const highlight = foreground
+      ? ""
+      : (await maps(width, height, radius, selection, shape, geometry, true)).highlight;
     const image = new Image();
     image.src = foreground ?? highlight;
     await image.decode();
@@ -181,7 +215,7 @@ async function buildLens(
         (highlight.length + (foreground?.length ?? 0)) * 2 +
         Math.ceil((width + 2) * density) * Math.ceil((height + 2) * density) * 4,
       filter: "",
-      rim: `url("${highlight}")`,
+      rim: highlight ? `url("${highlight}")` : "none",
       foregroundRim: foreground ? `url("${foreground}")` : undefined,
       users: 0,
       sourceReach: 0,
@@ -189,6 +223,14 @@ async function buildLens(
     lenses.set(key, result);
     return result;
   }
+  const [prepared, foreground] = await Promise.all([
+    fields ??
+      maps(width, height, radius, selection, shape, geometry, false, {
+        rim: !shape.materialForeground,
+      }),
+    foregroundImage,
+  ]);
+  const { displacement, highlight, zoom, scale, shade, contour, silhouette } = prepared;
   const sourceReach = (Math.abs(scale) * (1 + shape.dispersion * 0.1)) / 2;
   const sourceMargin = Math.ceil(sourceReach + (shape.sourceBlur ?? 3) * 3 + 1);
   const geometryRecipe = geometry
@@ -526,7 +568,7 @@ async function buildLens(
           Math.ceil((width + 2) * density) * Math.ceil((height + 2) * density) * 4
         : 0),
     filter: paint?.value ?? `url("#${id}")`,
-    rim: `url("${highlight}")`,
+    rim: highlight ? `url("${highlight}")` : "none",
     foregroundRim: foreground ? `url("${foreground}")` : undefined,
     node: filter,
     paint: paint?.nodes,
@@ -713,7 +755,7 @@ export function createGlassContour(surface: HTMLElement) {
   let stop: (() => void) | undefined;
   let opaque = false;
   let presentation:
-    | { width: number; height: number; radius: number; layout: { width: number; height: number } }
+    | { width: number; height: number; radius: number; layout: RimLayout }
     | undefined;
   const clear = () => rim?.destroy();
   const paint = () => {
@@ -738,12 +780,7 @@ export function createGlassContour(surface: HTMLElement) {
   });
   resize.observe(surface);
   return {
-    paint(
-      width: number,
-      height: number,
-      radius: number,
-      layout: { width: number; height: number },
-    ) {
+    paint(width: number, height: number, radius: number, layout: RimLayout) {
       const current = surface.querySelector<HTMLElement>("[data-material-lens]");
       if (current !== element) {
         clear();
@@ -788,6 +825,7 @@ async function fit(
   if (!geometry) return;
   const { width, height, radius, shape } = geometry;
   const fitted = await lens(width, height, radius, selection, shape, filtered);
+  if (!fitted) return;
   if (!current()) {
     release(fitted);
     return;
@@ -839,6 +877,77 @@ function whenIdle(callback: () => void): () => void {
   return () => clearTimeout(handle);
 }
 
+// Warm only the two CPU contours used by live menus. The GPU continues
+// painting the moving panel. Late input always uses the synchronous path.
+function anticipateMenuRim(element: HTMLElement, pressed: boolean) {
+  let step: ReturnType<typeof prepareForegroundRimTiles>;
+  let cancel: (() => void) | undefined;
+  const advance = () => {
+    cancel = undefined;
+    if (document.hidden || !element.isConnected) {
+      step = undefined;
+      return;
+    }
+    if (!step) {
+      const geometry = readLens(element);
+      if (!geometry || !hasForegroundRim(geometry.shape)) return;
+      if (pressed) geometry.shape.materialClarity = 1;
+      step = prepareForegroundRimTiles(geometry.radius, geometry.shape);
+    }
+    if (step && !step()) cancel = whenIdle(advance);
+    else step = undefined;
+  };
+  cancel = whenIdle(advance);
+  return () => {
+    cancel?.();
+    step = undefined;
+  };
+}
+
+// A mouse press can arrive in the same task as pointerenter. For a live
+// scene, link the shared rim program at idle once a trigger is nearby.
+// Keep the panel-sized buffer and the first draw lazy.
+function anticipateContour(element: HTMLElement) {
+  let cancel: (() => void) | undefined;
+  let unwatch: (() => void) | undefined;
+  const prepare = (event?: Event) => {
+    if (cancel || (event && "pointerType" in event && event.pointerType === "touch")) return;
+    const intent = !!event;
+    cancel = whenIdle(() => {
+      cancel = undefined;
+      if (
+        !document.hidden &&
+        element.isConnected &&
+        (!intent || element.matches(":hover, :focus-visible")) &&
+        anchoredScene(element)
+      ) {
+        stop();
+        prepareLiveRim();
+        cancel = anticipateMenuRim(element, true);
+      }
+    });
+  };
+  const stop = () => {
+    cancel?.();
+    unwatch?.();
+    element.removeEventListener("pointerenter", prepare);
+    element.removeEventListener("focus", prepare);
+  };
+  if (anchoredScene(element)) {
+    unwatch = watchCopy(element, (nearby) => {
+      if (nearby) prepare();
+      else {
+        cancel?.();
+        cancel = undefined;
+      }
+    });
+    return stop;
+  }
+  element.addEventListener("pointerenter", prepare);
+  element.addEventListener("focus", prepare);
+  return stop;
+}
+
 /** Only Chromium applies SVG filters to the live backdrop. */
 export const refractsBackdrop = (): boolean => /Chrom(?:e|ium)\//.test(navigator.userAgent);
 
@@ -851,6 +960,7 @@ function refract(
   filtered: boolean,
   liveGeometry = false,
   materialOnly = false,
+  scenePanel = false,
 ): () => void {
   let cancel: (() => void) | undefined;
   let fitted: Lens | undefined;
@@ -975,6 +1085,13 @@ function refract(
     if (liveGeometry && fitted) element.style.setProperty("--lg-rim", "none");
     previous?.destroy();
   };
+  // A full scene texture replaces the backdrop filter and the animated
+  // contour hides the static rim. Refit if either stops covering the lens.
+  const covered = () =>
+    element.matches('[data-copy="image"][data-material-contour][data-material-live-rim]');
+  let coverage: MutationObserver | undefined;
+  let awaitingScene = scenePanel;
+  let stopSubmenuRim: (() => void) | undefined;
   const radiusTransitions = new Set<string>();
   const schedule = (idle: boolean, invalidate = false) => {
     if (disposed || !nearViewport) return;
@@ -991,6 +1108,39 @@ function refract(
     const current = () => !disposed && generation === version;
     const run = () => {
       frame = undefined;
+      // On paused producers the first tile can mount after the idle
+      // callback in the same frame. Give it one paint, never defer a loss.
+      if (awaitingScene) {
+        awaitingScene = false;
+        if (!covered() && element.hasAttribute("data-material-live-rim")) {
+          frame = requestAnimationFrame(run);
+          return;
+        }
+      }
+      if (scenePanel && covered()) {
+        if (!coverage) {
+          if (
+            element.parentElement?.parentElement?.querySelector(
+              '[data-lenso-slot="menu-submenu-trigger"]',
+            )
+          ) {
+            stopSubmenuRim = anticipateMenuRim(element, false);
+          }
+          coverage = new MutationObserver(() => {
+            if (covered()) return;
+            coverage?.disconnect();
+            coverage = undefined;
+            stopSubmenuRim?.();
+            stopSubmenuRim = undefined;
+            schedule(false);
+          });
+          coverage.observe(element, {
+            attributes: true,
+            attributeFilter: ["data-copy", "data-material-contour", "data-material-live-rim"],
+          });
+        }
+        return;
+      }
       fitting = true;
       void fit(element, selection, filtered, current)
         .then((next) => {
@@ -1025,7 +1175,13 @@ function refract(
   };
   // Popup material must exist before its first paint; optical maps still wait
   // for visibility. Hidden native popups acquire size in the resize callback.
-  if (liveGeometry || materialOnly || element.hasAttribute("data-material-lens")) refreshMaterial();
+  if (
+    liveGeometry ||
+    materialOnly ||
+    element.hasAttribute("data-material-lens") ||
+    (element.dataset["lensoSlot"] === "menu-trigger" && anchoredScene(element))
+  )
+    refreshMaterial();
   const stopWaiting = whenNearViewport(element, () => {
     nearViewport = true;
     paintRim();
@@ -1109,6 +1265,8 @@ function refract(
     stopWaiting();
     themes?.disconnect();
     pressedRim?.disconnect();
+    stopSubmenuRim?.();
+    coverage?.disconnect();
     if (frame !== undefined) cancelAnimationFrame(frame);
     if (rimFrame !== undefined) cancelAnimationFrame(rimFrame);
     liveRim?.destroy();
@@ -1153,6 +1311,7 @@ function attachOptics(
     liveGeometry = false,
     backdropSource,
   }: GlassOptions = {},
+  persistentPaint = false,
 ): () => void {
   const native = refractsBackdrop();
   // Native WebKit paint avoids rebuilding marked page content on control changes.
@@ -1178,27 +1337,60 @@ function attachOptics(
       // A declined page owner leaves the ordinary backdrop-copy path available.
     }
   }
+  const automatic = !selection && !ownedBackdrop && (!sourceAnchor || liveBackdrop);
+  let local: ReturnType<typeof watchAutomaticBackdrop> | undefined;
+  let localSource: HTMLElement | null = null;
   const discover = () => {
+    localSource = null;
     if (selection || ownedBackdrop) return null;
     if (native && getComputedStyle(element).getPropertyValue("--lg-material").trim() !== "apple")
       return null;
-    // A marked video has one shared decoder and frame clock, including on WebKit.
-    if (nativeBlur && !markedSurface && !element.ownerDocument.getElementsByTagName("video").length)
-      return null;
-    const found = findBackdrop(sourceAnchor ?? element);
-    if (
-      nativeBlur &&
-      !markedSurface &&
-      !(found instanceof HTMLVideoElement) &&
-      !found?.querySelector("video")
-    )
-      return null;
+    // A trigger attached to an owned canvas has an exact texture on
+    // WebKit too. Ordinary page controls still use native backdrop paint.
+    if (liveBackdrop || element.dataset["lensoSlot"] === "menu-trigger") {
+      const scene = anchoredScene(sourceAnchor ?? element);
+      if (scene) return scene;
+    }
+    const found = findBackdrop(sourceAnchor ?? element, undefined, nativeBlur && !markedSurface);
+    const outside = found && !element.parentElement?.contains(found);
+    const cssLayer = found && !found.matches("canvas,video,img") && !found.childNodes.length;
+    if (!found || outside || cssLayer) {
+      const panel = local?.read() ?? null;
+      if (
+        !found ||
+        // A marker behind a separate opaque panel can overlap it on scroll.
+        // Keep watching the panel so changing its opacity reveals the marker.
+        (outside &&
+          panel?.contains(element) &&
+          !panel.contains(found) &&
+          opaquePaint(getComputedStyle(panel))) ||
+        // Marked CSS can supply a full texture, including nearby shadows.
+        (cssLayer &&
+          (panel === found ||
+            (panel && localLayers.get(element)?.includes(found)) ||
+            (panel instanceof HTMLCanvasElement && parentFrames.has(panel))))
+      ) {
+        localSource = panel;
+        return panel;
+      }
+    } else local?.stop();
     return found;
   };
   // Wait for visibility before subscribing an ordinary surface to marked scenes.
-  let source = markedSurface ? null : discover();
+  let source = markedSurface || (automatic && !sourceAnchor) ? null : discover();
+  const modeOf = (node: HTMLElement | null) =>
+    node &&
+    [
+      node === localSource ? "automatic" : node.dataset["lensoBackdrop"],
+      node.dataset["lensoBackend"],
+      node.dataset["lensoLayers"],
+    ].join("|");
+  let sourceMode = modeOf(source);
+  let composite = source && source === localSource ? layerOwner(element) : undefined;
   const copySource = (found: HTMLElement) =>
-    copyBackdrop(element, found, false, undefined, 0, native);
+    found !== localSource
+      ? copyBackdrop(element, found, false, undefined, 0, native)
+      : attachBackdropTexture(element, found);
   const filtered = native;
   let stopCopy = source ? copySource(source) : undefined;
   const material = [
@@ -1208,10 +1400,30 @@ function attachOptics(
     "glass-large",
     "glass-clear",
   ].includes(profileKey ?? "");
-  const needsPaint = !filtered && !source;
-  const panelPaint = needsPaint && liveBackdrop ? paintBackdrop(element) : undefined;
-  let stopPaint: (() => void) | undefined =
-    panelPaint ?? (!filtered && material ? paintMaterialBackdrop(element, true) : undefined);
+  // A side submenu can extend beyond the canvas. WebKit cannot rely
+  // on backdrop-filter alone in the top layer. Keep its native backing
+  // available until the texture actually covers the entire submenu.
+  const nested = nativeBlur && sourceAnchor?.dataset["lensoSlot"] === "menu-submenu-trigger";
+  const needsPaint = !filtered && (!source || nested);
+  const scenePanel =
+    source && liveBackdrop && !selection && source === anchoredScene(sourceAnchor)
+      ? source
+      : undefined;
+  const nestedScene =
+    !persistentPaint && nested && scenePanel && !ownedBackdrop ? scenePanel : undefined;
+  const panelPaint =
+    !persistentPaint && needsPaint && liveBackdrop && !nestedScene
+      ? paintBackdrop(element)
+      : undefined;
+  let stopPaint: (() => void) | undefined = nestedScene
+    ? paintSceneFallback(element, nestedScene, paintBackdrop)
+    : panelPaint;
+  if (!persistentPaint && !stopPaint && !filtered && material) {
+    stopPaint =
+      scenePanel && element.parentElement?.dataset["lensoSlot"] === "menu-surface"
+        ? paintSceneFallback(element, scenePanel)
+        : paintMaterialBackdrop(element, true);
+  }
   const ownedGeometry = ownedBackdrop ? readLens(element) : undefined;
   const ownedFilter =
     !!ownedBackdrop &&
@@ -1227,11 +1439,24 @@ function attachOptics(
     selection,
     filtered || source !== null || ownedFilter,
     liveGeometry,
+    false,
+    !!scenePanel,
   );
   // Hydrated/hidden previews can acquire layout after the ref is attached.
   const syncSource = () => {
+    if (automatic && element.hasAttribute("data-lenso-glass-fused")) {
+      local?.stop();
+      stopCopy?.();
+      stopCopy = undefined;
+      return;
+    }
     const found = discover();
-    if (found === source) return;
+    const mode = modeOf(found);
+    const next = found && found === localSource ? layerOwner(element) : undefined;
+    if (found === source && mode === sourceMode && composite === next && (!found || stopCopy))
+      return;
+    composite = next;
+    sourceMode = mode;
     const hadSource = !!source;
     stopCopy?.();
     source = found;
@@ -1245,16 +1470,25 @@ function attachOptics(
       stopLens = refract(element, selection, !!found || ownedFilter, liveGeometry);
     }
   };
+  if (automatic) fusionSubscriptions.set(element, syncSource);
   let stopMarks: (() => void) | undefined;
-  const stopDiscovery = markedSurface
-    ? watchCopy(element, (visible) => {
-        stopMarks?.();
-        stopMarks = undefined;
-        if (visible) stopMarks = watchBackdropMarks(syncSource);
-      })
-    : whenNearViewport(element, () => {
-        if (!source) syncSource();
-      });
+  const stopIntent =
+    element.dataset["lensoSlot"] === "menu-trigger" ? anticipateContour(element) : undefined;
+  const stopDiscovery =
+    (automatic || element.hasAttribute("data-lenso-glass-surface")) && !selection && !ownedBackdrop
+      ? watchCopy(element, (visible) => {
+          stopMarks?.();
+          stopMarks = undefined;
+          local?.stop();
+          local = undefined;
+          if (visible) {
+            if (automatic) local = watchAutomaticBackdrop(element, syncSource, sourceAnchor);
+            stopMarks = watchBackdropMarks(syncSource);
+          }
+        })
+      : whenNearViewport(element, () => {
+          if (!source) syncSource();
+        });
   let stopSnapshot: (() => void) | undefined;
   if (ownedBackdrop) {
     try {
@@ -1266,7 +1500,10 @@ function attachOptics(
     }
   }
   return () => {
+    if (fusionSubscriptions.get(element) === syncSource) fusionSubscriptions.delete(element);
+    stopIntent?.();
     stopDiscovery();
+    local?.stop();
     stopMarks?.();
     if (markedSurface) element.removeAttribute("data-lenso-live-glass");
     stopSnapshot?.();
@@ -1284,7 +1521,11 @@ export function attachContentRefraction(element: HTMLElement): () => void {
 }
 
 /** Fit foreground light while a persistent native backdrop owns the material. */
-export function attachGlassRim(element: HTMLElement, selection = false): () => void {
+export function attachGlassRim(
+  element: HTMLElement,
+  selection = false,
+  sourceAnchor?: HTMLElement | null,
+): () => void {
   let opaque: boolean | undefined;
   let stop: (() => void) | undefined;
   const observe = observeGlassPreferences(element, () => {
@@ -1292,7 +1533,11 @@ export function attachGlassRim(element: HTMLElement, selection = false): () => v
     if (next === opaque) return;
     opaque = next;
     stop?.();
-    stop = next ? undefined : refract(element, selection, false);
+    stop = next
+      ? undefined
+      : sourceAnchor
+        ? attachOptics(element, { selection, sourceAnchor, liveBackdrop: true }, true)
+        : refract(element, selection, false);
   });
   return () => {
     observe();
@@ -1352,6 +1597,7 @@ export async function prewarmGlass(
   if (!geometry) return false;
   const { width, height, radius, shape } = geometry;
   const fitted = await lens(width, height, radius, selection, shape);
+  if (!fitted) return false;
   release(fitted);
   return eligible();
 }

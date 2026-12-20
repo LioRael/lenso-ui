@@ -53,6 +53,20 @@ export function encodeImageData(image: ImageData): Promise<string> {
   return encodeCanvas(canvas);
 }
 
+// Both the foreground and the displacement map can force WebKit to read
+// back a canvas during the same panel entrance. Keep the original RGBA bytes.
+export function encodePanelImage(image: ImageData, profile: string | undefined) {
+  if (
+    profile === "medium" &&
+    typeof CompressionStream !== "undefined" &&
+    /AppleWebKit\//.test(navigator.userAgent) &&
+    !/Chrom(?:e|ium)\//.test(navigator.userAgent)
+  ) {
+    return encodeOpticalMap(image).catch(() => encodeImageData(image));
+  }
+  return encodeImageData(image);
+}
+
 // Canvas encoding can synchronize WebKit's pending glass paints. Compress the
 // known RGBA bytes directly, without reading back another canvas.
 const crcTable = Uint32Array.from({ length: 256 }, (_, index) => {

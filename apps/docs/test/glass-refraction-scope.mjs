@@ -124,17 +124,22 @@ for (const engine of [chromium, webkit]) {
           context.fillStyle = color;
           context.fillRect(0, 0, node.width, node.height);
         }, color);
-        await page.waitForFunction(
-          ({ lens, color }) => {
-            const copy = lens.previousElementSibling?.querySelector("canvas");
-            if (lens.getAttribute("data-copy") !== "" || !copy) return false;
-            const [r, g] = copy.getContext("2d").getImageData(20, 20, 1, 1).data;
-            return color === "red" ? r === 255 && g === 0 : r === 0 && g === 255;
-          },
-          { lens: await inner.elementHandle(), color },
-        );
+        if (hasWebGL) {
+          await page.waitForFunction(
+            ({ lens, color }) => {
+              const tile = lens.querySelector("canvas[data-glass-renderer='texture-canvas']");
+              if (!tile || tile.hidden || lens.previousElementSibling?.querySelector("canvas"))
+                return false;
+              const [r, g] = tile
+                .getContext("2d")
+                .getImageData(tile.width >> 1, tile.height >> 1, 1, 1).data;
+              return color === "red" ? r > g + 20 : g > r + 20;
+            },
+            { lens: await inner.elementHandle(), color },
+          );
+        }
       }
-      await canvas.evaluate((node) => node.removeAttribute("data-lenso-backdrop"));
+      await canvas.evaluate((node) => (node.dataset.lensoBackdrop = "live"));
       await page.waitForFunction(
         (lens) =>
           !lens.hasAttribute("data-copy") &&
@@ -167,7 +172,7 @@ for (const engine of [chromium, webkit]) {
           }, color);
           await expectTextureColor(channel);
         }
-        await image.evaluate((node) => node.removeAttribute("data-lenso-backdrop"));
+        await image.evaluate((node) => (node.dataset.lensoBackdrop = "live"));
         await page.waitForFunction(
           (lens) => !lens.hasAttribute("data-copy"),
           await inner.elementHandle(),

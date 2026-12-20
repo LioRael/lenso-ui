@@ -81,10 +81,11 @@ for (const [engine, type] of [
       const select = page.getByRole("combobox", { name: "State", exact: true });
       await select.waitFor();
       await select.scrollIntoViewIfNeeded();
-      await page.waitForFunction(
-        (element) => Object.keys(element).some((key) => key.startsWith("__reactProps")),
-        await select.elementHandle(),
-      );
+      // The public playground marker survives changes to renderer internals.
+      await page
+        .locator('[data-component-story="Select"] [data-ready]')
+        .first()
+        .waitFor({ state: "attached" });
       await select.evaluate((e) => window.sampleMotion("select", e));
       if (width === 390) await select.tap();
       else await select.click();
@@ -180,15 +181,15 @@ for (const [engine, type] of [
       records.push({ engine, width, family: "select", side, opening });
 
       await page.goto(`${base}/cn/docs/react/components/menu`, { waitUntil: "domcontentloaded" });
-      const trigger = page.getByRole("button", { name: "Actions", exact: true });
+      // The default example now has a text trigger. Exercise the icon morph
+      // on the playground's icon-only example.
+      const story = page.locator('[data-component-story="Menu"]');
+      await story.scrollIntoViewIfNeeded();
+      await story.locator("[data-ready]").first().waitFor({ state: "attached" });
+      await story.getByRole("combobox", { name: "场景" }).click();
+      await page.getByRole("option", { name: "With disabled items", exact: true }).click();
+      const trigger = story.getByRole("button", { name: "菜单", exact: true });
       await trigger.scrollIntoViewIfNeeded();
-      await page.waitForFunction(() =>
-        Boolean(
-          document
-            .querySelector('[data-lenso-slot="menu-trigger"][aria-label="Actions"]')
-            ?.style.getPropertyValue("--lenso-glass-clarity"),
-        ),
-      );
       await page.evaluate(
         () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
       );

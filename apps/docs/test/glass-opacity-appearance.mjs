@@ -11,18 +11,21 @@ for (const [name, type] of [
   try {
     for (const theme of ["light", "dark"]) {
       const page = await browser.newPage({ viewport: { width: 1000, height: 900 } });
-      await page.goto(`${base}/cn/docs/react/components/toolbar`, {
-        waitUntil: "domcontentloaded",
-      });
-      await page.getByRole("button", { name: "主题", exact: true }).waitFor();
-      await page.evaluate(async (theme) => {
-        const { mount } = await import("/test/glass-rectangle-fixture.tsx");
-        for (const e of document.body.children) if (e instanceof HTMLElement) e.hidden = true;
-        const host = document.createElement("div");
-        host.id = "opacity-appearance";
-        document.body.append(host);
-        mount(host, 1, theme, 0.5);
-      }, theme);
+      await page.route(`${base}/__glass-opacity`, (route) =>
+        route.fulfill({
+          contentType: "text/html",
+          body: `<!doctype html><html><head><link rel="stylesheet" href="/virtual:stylex.css"></head><body><div id="opacity-appearance"></div><script type="module">
+          import RefreshRuntime from '/@react-refresh';
+          RefreshRuntime.injectIntoGlobalHook(window);
+          window.$RefreshReg$ = () => {};
+          window.$RefreshSig$ = () => (type) => type;
+          window.__vite_plugin_react_preamble_installed__ = true;
+          const {mount}=await import('/test/glass-rectangle-fixture.tsx');
+          mount(document.getElementById('opacity-appearance'),1,"${theme}",0.5);
+        </script></body></html>`,
+        }),
+      );
+      await page.goto(`${base}/__glass-opacity`);
       const card = page
         .locator("#opacity-appearance [data-lenso-slot=glass]")
         .filter({ hasText: "清晰文字" });

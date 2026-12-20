@@ -58,6 +58,16 @@ function createBackdrop(
     layer: container,
     prepare() {},
     read(_change, reads) {
+      // A sampled submenu already includes the material color. Retain
+      // the live layers for a placement change, without double tinting.
+      if (element.getAttribute("data-copy") === "image")
+        return () => {
+          if (stopped) return;
+          if (container.style.display !== "none") container.style.display = "none";
+          if (element.hasAttribute("data-material-paints"))
+            element.removeAttribute("data-material-paints");
+          previous = "";
+        };
       const style = reads.style(element);
       const preferred = preference?.read(style);
       if (preferred?.opaque)
@@ -118,6 +128,7 @@ function createBackdrop(
       ]);
       return () => {
         if (stopped) return;
+        if (container.style.display === "none") container.style.display = "";
         preference?.apply(preferred);
         if (signature === previous) return;
         previous = signature;

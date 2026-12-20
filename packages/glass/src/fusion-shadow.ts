@@ -27,13 +27,10 @@ export function createFusionShadow(anchor: HTMLElement) {
       copies.add(node);
       return { node, source, destroy: () => copies.delete(node) };
     },
-    update(width: number, height: number, outline: string, dark: boolean) {
-      const key = `${width}:${height}:${outline}:${dark}`;
+    update(width: number, height: number, data: string, dark: boolean) {
+      const key = `${width}:${height}:${data}:${dark}`;
       if (key !== previous) {
         previous = key;
-        const data = decodeURIComponent(outline.slice(outline.indexOf(",") + 1)).match(
-          / d="([^"]*)"/,
-        )![1]!;
         for (const svg of [source, ...copies]) {
           svg.setAttribute("viewBox", `-24 -24 ${width + 48} ${height + 48}`);
           const shape = svg.firstElementChild!;

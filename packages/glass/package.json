@@ -37,7 +37,7 @@
     "build": "bun ./node_modules/tsdown/dist/run.mjs --config tsdown.config.ts && bun ./node_modules/typescript/bin/tsc -p tsconfig.build.json --emitDeclarationOnly --noEmit false --outDir dist && bun scripts/copy-notices.ts",
     "build:dev": "bun ./node_modules/tsdown/dist/run.mjs --config tsdown.config.ts && bun scripts/copy-notices.ts",
     "dev": "bun ./node_modules/tsdown/dist/run.mjs --config tsdown.config.ts --watch --no-clean",
-    "typecheck": "bun check --no-script --noEmit",
+    "typecheck": "bun check --no-script --noEmit && bun scripts/paint-descriptors.ts --check",
     "test": "bun test test/*.test.ts && bun test --preload ../../tests/setup/dom.ts test/browser/*.dom.test.ts",
     "generate:shaders": "bun scripts/generate-shaders.ts"
   },

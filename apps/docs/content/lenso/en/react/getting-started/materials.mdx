@@ -51,7 +51,7 @@ The comparison below uses the same content for both recipes. Try scrolling and s
 
 ## Rendering boundary
 
-A token is a parameter, not a renderer. Liquid Glass needs internal background sampling and cached maps. Mark a bounded decorative background with `data-lenso-backdrop` where sampling is needed; ordinary blur surfaces and unmarked Medium / Large / Clear surfaces use native blur with the complete source-order paint stack. Their foreground, contour and motion stay separate. Unmarked Safari backgrounds do not gain arbitrary DOM refraction. No public Material, MaterialLabel, MaterialFill or ScrollEdge component is exported.
+Liquid Glass automatically discovers nearby supported DOM, images, canvases and video, including on Safari. Upgrade with the same components. No provider, `createGlassScene` call or marker is required. Existing `data-lenso-backdrop` markers still select an explicit source. On Safari, an explicit DOM source may refract only at the rim while the centre retains native frost. Restricted cross-origin pixels, protected video, ambiguous stacking or unsupported paint can require native material fallback. Ordinary blur materials retain native blur. Accessibility preferences take precedence. No public Material, MaterialLabel, MaterialFill or ScrollEdge component is exported.
 
 Dark contour paints use Linear Burn, not alpha-black borders. Source values and Web geometry differences are recorded in the repository's Apple material evidence. This is a Web translation, not a pixel-identical Figma shader.
 

@@ -18,15 +18,15 @@ export function Default() {
         </Menu.Trigger>
         <Menu.Content aria-label="File actions">
           <Menu.ActionGroup aria-label="Quick actions">
-            <Menu.Action onClick={() => log("Created")}>
+            <Menu.Action onSelect={() => log("Created")}>
               <SquarePlus width={17} height={22} aria-hidden="true" />
               New
             </Menu.Action>
-            <Menu.Action onClick={() => log("Saved")}>
+            <Menu.Action onSelect={() => log("Saved")}>
               <FloppyDisk width={17} height={22} aria-hidden="true" />
               Save
             </Menu.Action>
-            <Menu.Action variant="danger" onClick={() => log("Deleted")}>
+            <Menu.Action variant="danger" onSelect={() => log("Deleted")}>
               <TrashBin width={17} height={22} aria-hidden="true" />
               Delete
             </Menu.Action>

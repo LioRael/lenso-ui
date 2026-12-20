@@ -18,15 +18,15 @@ export function Default() {
         </Menu.Trigger>
         <Menu.Content aria-label="File actions">
           <Menu.ActionGroup aria-label="Quick actions">
-            <Menu.Action onClick={() => log("已新建")}>
+            <Menu.Action onSelect={() => log("已新建")}>
               <SquarePlus width={17} height={22} aria-hidden="true" />
               新建
             </Menu.Action>
-            <Menu.Action onClick={() => log("已保存")}>
+            <Menu.Action onSelect={() => log("已保存")}>
               <FloppyDisk width={17} height={22} aria-hidden="true" />
               保存
             </Menu.Action>
-            <Menu.Action variant="danger" onClick={() => log("已删除")}>
+            <Menu.Action variant="danger" onSelect={() => log("已删除")}>
               <TrashBin width={17} height={22} aria-hidden="true" />
               删除
             </Menu.Action>

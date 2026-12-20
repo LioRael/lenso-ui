@@ -7,34 +7,12 @@ import {
   sampleMenuClosing,
   sampleMenuSourceReturn,
 } from "./menu-curves.js";
-type Row = readonly [width: number, height: number, centre: number, zoom: number, round: number];
-const opening: readonly Row[] = [
-  [0, 0, 0, 0.7, 1],
-  [-0.43, 0, 0.01, 0.7, 1],
-  [-1.28, 0.04, 0.15, 0.7, 1],
-  [-1.48, 0.435, 0.73, 0.75, 1],
-  [-1.22, 0.53, 0.88, 0.85, 1],
-  [-0.97, 0.6, 1, 0.95, 1],
-  [-0.52, 0.73, 1.2, 1.08, 1],
-  [-0.14, 0.81, 1.33, 1.19, 1],
-  [0.21, 0.88, 1.4, 1.25, 0.92],
-  [0.45, 0.91, 1.4, 1.27, 0.83],
-  [0.66, 0.95, 1.365, 1.28, 0.75],
-  [0.8, 0.97, 1.31, 1.25, 0.66],
-  [0.93, 0.99, 1.25, 1.2, 0.58],
-  [1.03, 1.01, 1.2, 1.16, 0.49],
-  [1.07, 1.02, 1.14, 1.12, 0.41],
-  [1.1, 1.02, 1.087, 1.09, 0.32],
-  [1.1, 1.02, 1.052, 1.06, 0.24],
-  [1.1, 1.02, 1.035, 1.04, 0.15],
-  [1.07, 1.02, 1.017, 1.03, 0.1],
-  [1.07, 1.02, 1, 1.02, 0.05],
-  [1.07, 1.01, 0.99, 1.01, 0.02],
-  [1.03, 1.01, 0.99, 1, 0],
-  [1.02, 1.01, 0.99, 1, 0],
-  [1.01, 1, 0.99, 1, 0],
-  [1, 1, 1, 1, 0],
-];
+// Only content zoom uses the original 60 Hz samples. The panel geometry
+// comes from the continuous compact and tall profiles in menu-curves.
+const openingZoom = [
+  0.7, 0.7, 0.7, 0.75, 0.85, 0.95, 1.08, 1.19, 1.25, 1.27, 1.28, 1.25, 1.2, 1.16, 1.12, 1.09, 1.06,
+  1.04, 1.03, 1.02, 1.01, 1, 1, 1, 1,
+] as const;
 
 export interface MenuPose {
   width: number;
@@ -55,12 +33,6 @@ export interface MenuPose {
   refraction: number;
 }
 const clamp = (n: number) => Math.max(0, Math.min(1, n));
-function rowAt<T extends readonly number[]>(table: readonly T[], at: number) {
-  const lower = Math.min(table.length - 1, Math.floor(at));
-  return table[lower]!.map(
-    (n, i) => n + (table[Math.min(lower + 1, table.length - 1)]![i]! - n) * (at - lower),
-  );
-}
 export const menuDurations = {
   opening: 442,
   closing: 533,
@@ -76,11 +48,12 @@ export function sampleMenu(
   const duration = open ? menuDurations.opening : menuDurations.closing;
   const at = (Math.max(0, Math.min(duration, time)) * 60) / 1000;
   if (open) {
-    const row = rowAt(opening, at);
+    const lower = Math.min(openingZoom.length - 1, Math.floor(at));
+    const zoom = openingZoom[lower]!;
     return {
       ...sampleMenuOpening(time, from, to, radius),
       lean: 0,
-      zoom: row[3]!,
+      zoom: zoom + ((openingZoom[lower + 1] ?? zoom) - zoom) * (at - lower),
       opacity: 1,
       items: clamp((at - 1) / 6),
       ...menuInk(time, true, duration),

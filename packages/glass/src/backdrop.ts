@@ -10,12 +10,17 @@ import {
   type TextField,
   type TextSnapshot,
 } from "./backdrop-scheduler.js";
+import { coversLens } from "./scene-coverage.js";
+import { anchoredScene, owners } from "./scene-owner.js";
 import { surfaceBezel } from "./optical-fields.js";
 import { mirrorBackdropCanvas } from "./backdrop-canvas.js";
 import { mirrorBackdropVideo } from "./backdrop-video.js";
 import type { SharedBackdropRegistration } from "./gpu-backdrop.js";
 import { watchNativeBackdropCandidate } from "./native-backdrop-candidate.js";
 
+// After the trigger has loaded the optional renderer, bind the popup in
+// the same paint. Even a cached dynamic import can miss its first frame.
+let bindTexture: typeof import("./marked-texture.js").attachMarkedTexture | undefined;
 const MARK = "data-lenso-backdrop";
 
 const copyVisibility = new Map<
@@ -28,6 +33,42 @@ export function watchCopy(element: HTMLElement, update: (active: boolean) => voi
     update(true);
     return () => undefined;
   }
+  // A partially scrolled scene still needs the complete set of siblings
+  // to prove paint order. Otherwise one offscreen lens forces every visible
+  // lens into a separate canvas. Keep independent visibility for overflow.
+  const root = element.parentElement;
+  if (
+    !root ||
+    !element.hasAttribute("data-lenso-glass-surface") ||
+    !anchoredScene(element) ||
+    !root.querySelector(":scope > [data-lenso-glass-surface] ~ [data-lenso-glass-surface]")
+  )
+    return watchVisibility(element, update);
+
+  let nearLens = false,
+    nearRoot = false,
+    previous: boolean | undefined;
+  const sync = () => {
+    const visible = nearLens || nearRoot;
+    if (visible === previous) return;
+    previous = visible;
+    update(visible);
+  };
+  const stopRoot = watchVisibility(root, (visible) => {
+    nearRoot = visible;
+    sync();
+  });
+  const stopLens = watchVisibility(element, (visible) => {
+    nearLens = visible;
+    sync();
+  });
+  return () => {
+    stopLens();
+    stopRoot();
+  };
+}
+
+function watchVisibility(element: HTMLElement, update: (active: boolean) => void) {
   visibilityObserver ??= new IntersectionObserver(
     (entries) => {
       for (const entry of entries) {
@@ -79,24 +120,33 @@ export function visibleBox(element: HTMLElement, reads?: BackdropReads): DOMRect
   return new DOMRect(left, top, Math.max(0, right - left), Math.max(0, bottom - top));
 }
 
+// The paired canvas and its direct foreground share every ancestor clip.
+// Keep sampling the whole texture when a scroller clips both together.
+// Portalled panels and unrelated sources still need visible coverage.
+export function samplingBox(source: HTMLElement, element: HTMLElement, reads?: BackdropReads) {
+  if (
+    source instanceof HTMLCanvasElement &&
+    source.nextElementSibling === element.parentElement &&
+    owners.get(source)?.foreground === element.parentElement
+  )
+    return reads?.box(source) ?? source.getBoundingClientRect();
+  return visibleBox(source, reads);
+}
+
 /** The marked content behind the glass: the closest one whose visible part it overlaps. */
 export function findBackdrop(
   element: HTMLElement,
   from = element.parentElement,
+  mediaOnly = false,
 ): HTMLElement | null {
   const ordinary = element.hasAttribute("data-lenso-live-glass");
-  if (ordinary && markedSources?.length === 0) return null;
+  if ((ordinary || element.hasAttribute("data-lenso-glass-surface")) && markedSources?.length === 0)
+    return null;
   const box = element.getBoundingClientRect();
   const behind = (candidate: HTMLElement) => {
     if (candidate.contains(element) || element.contains(candidate)) return false;
-    const other = visibleBox(candidate);
-    if (ordinary)
-      return (
-        other.left <= box.left + 1 &&
-        other.right >= box.right - 1 &&
-        other.top <= box.top + 1 &&
-        other.bottom >= box.bottom - 1
-      );
+    const other = samplingBox(candidate, element);
+    if (ordinary) return coversLens(other, element, box);
     return (
       other.left < box.right &&
       other.right > box.left &&
@@ -104,17 +154,21 @@ export function findBackdrop(
       other.bottom > box.top
     );
   };
-  for (let node = from; node && (ordinary || node !== document.body); node = node.parentElement) {
+  for (let node = from; node; node = node.parentElement) {
     // Live page surfaces cannot be reconstructed by copying their translucent paint.
     if (node.getAttribute(MARK) === "live") return null;
     const scope = node;
-    const candidates =
-      ordinary && markedSources ? markedSources : scope.querySelectorAll<HTMLElement>(`[${MARK}]`);
+    const bodyMedia = scope === document.body && !ordinary;
+    if (bodyMedia && !element.hasAttribute("data-lenso-glass-surface")) break;
+    const candidates = markedSources ?? scope.querySelectorAll<HTMLElement>(`[${MARK}]`);
     for (const candidate of candidates) {
+      if (mediaOnly && !candidate.matches("canvas,video,img") && !candidate.querySelector("video"))
+        continue;
+      if (bodyMedia && !candidate.matches("canvas,video")) continue;
       if (scope.contains(candidate) && candidate.getAttribute(MARK) !== "live" && behind(candidate))
         return candidate;
     }
-    if (scope === document.body) break;
+    if (scope === document.body || scope.hasAttribute("data-lenso-glass-scope")) break;
   }
   return null;
 }
@@ -127,7 +181,7 @@ let markFrame = 0;
 let marksChanged = false;
 
 function queueBackdropDiscovery() {
-  if (markFrame || (!marksChanged && !markedSources?.length)) return;
+  if (markFrame) return;
   markFrame = requestAnimationFrame(() => {
     markFrame = 0;
     if (marksChanged) {
@@ -158,7 +212,7 @@ export function watchBackdropMarks(update: () => void): () => void {
       subtree: true,
       childList: true,
       attributes: true,
-      attributeFilter: [MARK],
+      attributeFilter: [MARK, "data-lenso-backend", "data-lenso-layers", "data-lenso-glass-scope"],
     });
     document.addEventListener("scroll", queueBackdropDiscovery, { capture: true, passive: true });
     window.addEventListener("resize", queueBackdropDiscovery);
@@ -487,6 +541,7 @@ export function copyBackdrop(
   nativeFallback = false,
   inputOverlay?: () => BackdropOverlay,
 ): () => void {
+  const media = source instanceof HTMLCanvasElement || source instanceof HTMLVideoElement;
   const rimOnly =
     element.hasAttribute("data-lenso-live-glass") &&
     !source.matches("img, canvas, video") &&
@@ -503,29 +558,53 @@ export function copyBackdrop(
       rimOnly,
     );
   if (
-    !nativeFallback &&
+    (!nativeFallback || media || element.hasAttribute("data-lenso-glass-surface")) &&
     !clipMask &&
     !inputOverlay &&
     !onReady &&
-    element.hasAttribute("data-lenso-live-glass") &&
-    (source instanceof HTMLImageElement || rimOnly)
+    (media ||
+      element.hasAttribute("data-lenso-glass-surface") ||
+      (element.hasAttribute("data-lenso-live-glass") &&
+        (source instanceof HTMLImageElement || rimOnly)))
   ) {
-    let disposed = false;
-    let release: (() => void) | undefined;
-    void import("./marked-texture.js").then(
-      ({ attachMarkedTexture }) => {
-        if (!disposed) release = attachMarkedTexture(element, source, attach);
-      },
-      () => {
-        if (!disposed) release = attach();
-      },
+    return attachBackdropTexture(
+      element,
+      source,
+      media || nativeFallback ? undefined : attach,
+      false,
     );
-    return () => {
-      disposed = true;
-      release?.();
-    };
   }
   return nativeFallback ? watchNativeBackdropCandidate(element, attach) : attach();
+}
+
+export function attachBackdropTexture(
+  element: HTMLElement,
+  source: HTMLElement,
+  fallback: () => () => void = () => () => {},
+  automatic = true,
+) {
+  let disposed = false;
+  let release: (() => void) | undefined;
+  // The stage selects a shader or software backend for all subscribers.
+  // Never recreate a full-resolution canvas or decoder for each lens.
+
+  // An explicit GPU scene ships its lens renderer with the producer. A
+  // popup can open before the trigger has even received a visibility event.
+  const attach = bindTexture ?? owners.get(source)?.attachTexture;
+  if (attach) return attach(element, source, fallback, automatic);
+  void import("./marked-texture.js").then(
+    ({ attachMarkedTexture }) => {
+      bindTexture = attachMarkedTexture;
+      if (!disposed) release = attachMarkedTexture(element, source, fallback, automatic);
+    },
+    () => {
+      if (!disposed) release = fallback();
+    },
+  );
+  return () => {
+    disposed = true;
+    release?.();
+  };
 }
 
 function createBackdropCopy(
@@ -635,11 +714,7 @@ function createBackdropCopy(
       if (!nativeFallback && (geometry || change.styles || !sourceVisible || rimOnly)) {
         const box = reads.box(element);
         const visible = visibleBox(source, reads);
-        const covered =
-          visible.left <= box.left + 1 &&
-          visible.top <= box.top + 1 &&
-          visible.right >= box.right - 1 &&
-          visible.bottom >= box.bottom - 1;
+        const covered = coversLens(visible, element, box, reads);
         if (!covered || !replayable) {
           stale ||= change.content || change.styles || !!change.texts?.size;
           nativeStylesStale ||= change.animated.size > 0;

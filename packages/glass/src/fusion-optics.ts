@@ -1,4 +1,13 @@
-import { copyBackdrop, findBackdrop } from "./backdrop.js";
+import { outlineURL, fusionPath } from "./fusion-geometry.js";
+import { invalidateGroupRim, paintGroupRim, releaseGroupRim } from "./live-rim-gpu.js";
+import { fusionSample, sceneFusions } from "./scene-fusion.js";
+import { setFused, layerOwner, watchAutomaticBackdrop } from "./automatic-backdrop.js";
+import {
+  attachBackdropTexture,
+  watchBackdropMarks,
+  copyBackdrop,
+  findBackdrop,
+} from "./backdrop.js";
 import { lightLabel, lightStrength } from "./press-highlight.js";
 import { paintFusionContourPixels } from "./fusion-contour-pixels.js";
 import { createFusionContourRenderer } from "./fusion-contour-renderer.js";
@@ -11,7 +20,7 @@ import {
   refractsBackdrop,
   type Shape,
 } from "./refraction.js";
-import { fusionGeometry, fusionOutline } from "./fusion-geometry.js";
+import { dualAxes, fusionGeometry, fusionOutline, planePoint } from "./fusion-geometry.js";
 import { createFusionMask } from "./fusion-mask.js";
 import { createFusionShadow } from "./fusion-shadow.js";
 import { createFusionFieldRenderer } from "./fusion-field-renderer.js";
@@ -63,25 +72,24 @@ export function sharesFusionMaterial(
     getComputedStyle(surface).getPropertyValue("--lenso-glass-container-tint").trim()
   )
     return false;
-  const fills = members.map((member) => {
-    const style = getComputedStyle(member);
-    return [
-      style.getPropertyValue("--lenso-glass-refraction-mode").trim() || "on",
-      style.getPropertyValue("--lenso-glass-material-fill"),
-      style.getPropertyValue("--lenso-glass-preference-paint"),
-    ].join("|");
-  });
-  return (
-    fills.every((fill) => fill === fills[0]) &&
-    settings.every(
-      (setting) =>
-        setting &&
-        Object.entries(baseline.shape).every(
-          ([key, value]) =>
-            key === "thickness" || value === setting.shape[key as keyof typeof setting.shape],
-        ),
-    )
-  );
+  let mode, fill, paint;
+  for (let i = 0; i < members.length; i++) {
+    const setting = settings[i];
+    if (!setting) return false;
+    for (const key in baseline.shape) {
+      const name = key as keyof typeof baseline.shape;
+      if (name !== "thickness" && baseline.shape[name] !== setting.shape[name]) return false;
+    }
+    const style = getComputedStyle(members[i]!);
+    const currentMode = style.getPropertyValue("--lenso-glass-refraction-mode").trim() || "on";
+    const currentFill = style.getPropertyValue("--lenso-glass-material-fill");
+    const currentPaint = style.getPropertyValue("--lenso-glass-preference-paint");
+    if (i && (mode !== currentMode || fill !== currentFill || paint !== currentPaint)) return false;
+    mode = currentMode;
+    fill = currentFill;
+    paint = currentPaint;
+  }
+  return true;
 }
 
 /** Use the native lens recipe for both the changing member edges and the neck. */
@@ -107,6 +115,7 @@ export function createFusionOptics(surface: HTMLElement, bend = true) {
   surface.after(edge, pressLight);
   let pending: Frame | undefined;
   let latest: Frame | undefined;
+  let spare: ReturnType<typeof fusionSample> | undefined;
   let committed: (Plane & { outline: string }) | undefined;
   let running = false;
   let ready = false;
@@ -121,6 +130,8 @@ export function createFusionOptics(surface: HTMLElement, bend = true) {
   // The first group rim is painted synchronously: a surface can be revealed in
   // the same task, and an empty contour would flash before the worker replies.
   let contourPainted = false;
+  let paintedOutline = "";
+  let rimTicket = 0;
   let bootstrap: ReturnType<typeof createMaterialLens> | undefined;
   let bootstrapRecipe = "";
   let base: HTMLElement | undefined;
@@ -129,7 +140,7 @@ export function createFusionOptics(surface: HTMLElement, bend = true) {
   let current: GeometryLens[] = [];
   let retired: GeometryLens[] = [];
   const styled = new Set<HTMLElement>();
-  let wanted = new Set<HTMLElement>();
+  const wanted = new Set<HTMLElement>();
   let revision = 0;
   let stopCopy: (() => void) | undefined;
   let copyContour: boolean | undefined;
@@ -189,7 +200,7 @@ export function createFusionOptics(surface: HTMLElement, bend = true) {
     surface.style.clipPath = "none";
   };
   const clearMember = (member: HTMLElement) => {
-    member.removeAttribute("data-lenso-glass-fused");
+    setFused(member, false);
     member.style.removeProperty("--lenso-glass-interaction-fill");
     member.style.removeProperty("--lenso-fusion-preference-paint");
     member.style.removeProperty("--lenso-fusion-filter");
@@ -207,7 +218,7 @@ export function createFusionOptics(surface: HTMLElement, bend = true) {
     for (const member of members) {
       if (!wanted.has(member) || !member.isConnected) continue;
       if (styled.has(member) && member.hasAttribute("data-lenso-glass-fused")) continue;
-      member.setAttribute("data-lenso-glass-fused", "");
+      setFused(member, true);
       member.style.setProperty("--lenso-glass-interaction-fill", "transparent");
       member.style.setProperty("--lenso-fusion-preference-paint", "none");
       member.style.setProperty("--lenso-fusion-local-light", "hidden");
@@ -218,7 +229,7 @@ export function createFusionOptics(surface: HTMLElement, bend = true) {
       styled.add(member);
     }
   };
-  const paintLight = () => {
+  const paintLight = (repaint = true) => {
     if (!lightState) return;
     const { shapes, members } = lightState;
     const layers: string[] = [];
@@ -231,12 +242,12 @@ export function createFusionOptics(surface: HTMLElement, bend = true) {
       if (!opacity) return;
       const shape = shapes[index]!;
       const pointer = getComputedStyle(member);
-      const x =
-        shape.x +
-        (shape.width * parseFloat(pointer.getPropertyValue("--lg-light-x") || "50%")) / 100;
-      const y =
-        shape.y +
-        (shape.height * parseFloat(pointer.getPropertyValue("--lg-light-y") || "50%")) / 100;
+      const { x, y, w } = planePoint(
+        shape,
+        (shape.width * parseFloat(pointer.getPropertyValue("--lg-light-x") || "50%")) / 100,
+        (shape.height * parseFloat(pointer.getPropertyValue("--lg-light-y") || "50%")) / 100,
+      );
+      if (w <= 1e-6) return;
       const radius = parseFloat(pointer.getPropertyValue("--lg-light-radius")) || 240;
       lights.push({ x, y, radius, opacity });
       const fill =
@@ -268,7 +279,7 @@ export function createFusionOptics(surface: HTMLElement, bend = true) {
     const clarity = Math.max(0, ...lights.map((light) => light.opacity));
     if (clarity !== pressClarity) {
       pressClarity = clarity;
-      paintRim?.();
+      if (repaint) paintRim?.();
     }
     const background = layers.join(", ") || "none";
     if (background !== previousLight) {
@@ -276,18 +287,49 @@ export function createFusionOptics(surface: HTMLElement, bend = true) {
       pressLight.style.backgroundImage = background;
     }
   };
+  let stopMarks: (() => void) | undefined;
+  let sampled: HTMLElement | null = null;
+  let composite: HTMLElement | undefined;
+  const local = watchAutomaticBackdrop(surface, () => startBackdrop());
   const startBackdrop = () => {
+    if (stopped) return;
     const backdrop = bend && findBackdrop(surface);
+    if (backdrop) local.stop();
+    const source = bend && sceneFusions.has(surface) ? backdrop || local.read() : null;
+    const layered = layerOwner(surface);
+    if (source !== sampled || composite !== layered) {
+      stopCopy?.();
+      stopCopy = undefined;
+      stopBase?.();
+      stopBase = undefined;
+      base?.remove();
+      base = undefined;
+      sampled = source;
+      composite = layered;
+    }
     const reveal = () => {
       if (stopped) return;
       ready = true;
       paintPreference(sharedPaint);
-      if (current.length) showOptics();
+      if (current.length || sampled) showOptics();
       edge.style.removeProperty("visibility");
       shadow.visible(referenceContour);
       if (sharedMaterial) hideMembers([...wanted]);
       paintLight();
     };
+    if (source) {
+      stopPaint?.();
+      stopPaint = undefined;
+      if (stopCopy && ready) return;
+      stopCopy ??= attachBackdropTexture(
+        surface,
+        source,
+        undefined,
+        !backdrop || !source.childNodes.length,
+      );
+      reveal();
+      return;
+    }
     if (backdrop) {
       if (copyContour !== referenceContour) {
         copyContour = referenceContour;
@@ -393,6 +435,7 @@ export function createFusionOptics(surface: HTMLElement, bend = true) {
       const scaleX = at.width / setting.width;
       const scaleY = at.height / setting.height;
       const shared =
+        !at.axes &&
         baseline.shape.zoom === 1 &&
         Object.entries(baseline.shape).every(
           ([key, value]) =>
@@ -403,14 +446,32 @@ export function createFusionOptics(surface: HTMLElement, bend = true) {
       crops[index] = shared
         ? { x: -at.x / scaleX, y: -at.y / scaleY, width: width / scaleX, height: height / scaleY }
         : undefined;
+      const axes = at.axes && dualAxes(at.axes);
       return createGeometryLens(
         setting.width,
         setting.height,
         { ...setting.shape, thickness: thickness / Math.sqrt(scaleX * scaleY) },
         (x, y) => {
-          const point = sample(at.x + x * scaleX, at.y + y * scaleY);
+          const world = planePoint(at, x * scaleX, y * scaleY);
+          if (world.w <= 1e-6) return { nx: 0, ny: 0, distance: -1e6 };
+          const point = sample(world.x, world.y);
+
+          let nx = axes ? axes[0] * point.nx + axes[1] * point.ny : point.nx,
+            ny = axes ? axes[2] * point.nx + axes[3] * point.ny : point.ny;
+          if (at.perspective) {
+            // Undo the projection's local derivative for member displacement.
+            const [gx, gy] = at.perspective;
+            const u = x * scaleX - at.width / 2 - (at.anchor?.[0] ?? 0),
+              v = y * scaleY - at.height / 2 - (at.anchor?.[1] ?? 0);
+            const w = 1 + gx * u + gy * v,
+              slope = gx * nx + gy * ny;
+            nx = w * (nx + u * slope);
+            ny = w * (ny + v * slope);
+          }
           return {
             ...point,
+            nx,
+            ny,
             distance: point.distance / Math.sqrt(scaleX * scaleY),
             thickness:
               point.thickness === undefined
@@ -437,8 +498,10 @@ export function createFusionOptics(surface: HTMLElement, bend = true) {
     );
     if (
       stopped ||
+      (unified && sampled) ||
       unified !== sharedMaterial ||
-      !members.some((member) => wanted.has(member)) ||
+      members.length !== wanted.size ||
+      members.some((member) => !wanted.has(member)) ||
       recipe !== JSON.stringify(members.map((member) => readLens(member)?.shape)) ||
       results.some((result) => result.status === "rejected")
     ) {
@@ -462,7 +525,7 @@ export function createFusionOptics(surface: HTMLElement, bend = true) {
     surface.setAttribute("data-material-filter", "");
     surface.style.removeProperty("visibility");
     if (ready || !unified) edge.style.removeProperty("visibility");
-    const rim = surface.firstElementChild as HTMLElement | null;
+    const rim = surface.querySelector<HTMLElement>(":scope > div");
     if (rim) rim.style.backgroundImage = unified ? "none" : neck.rim;
     if (renderedRevision === revision) {
       const mask = unified ? contourMask.update(width, height, outline) : bridgeMask;
@@ -478,7 +541,7 @@ export function createFusionOptics(surface: HTMLElement, bend = true) {
       if (!member.isConnected || !wanted.has(member)) return;
       if (unified && ready) {
         if (styled.has(member) && member.hasAttribute("data-lenso-glass-fused")) return;
-        member.setAttribute("data-lenso-glass-fused", "");
+        setFused(member, true);
         member.style.setProperty("--lenso-glass-interaction-fill", "transparent");
         member.style.setProperty("--lenso-fusion-preference-paint", "none");
         member.style.setProperty("--lenso-fusion-filter", "none");
@@ -490,7 +553,7 @@ export function createFusionOptics(surface: HTMLElement, bend = true) {
         return;
       }
       if (!lens) return;
-      member.removeAttribute("data-lenso-glass-fused");
+      setFused(member, false);
       member.style.removeProperty("--lenso-glass-interaction-fill");
       member.style.removeProperty("--lenso-fusion-preference-paint");
       member.style.removeProperty("--lenso-fusion-opacity");
@@ -534,9 +597,9 @@ export function createFusionOptics(surface: HTMLElement, bend = true) {
       running = false;
     }
   };
-  const positionLayers = (width: number, height: number) => {
+  const positionLayers = (width: number, height: number, retainEdge = false) => {
     for (const layer of [edge, pressLight, base]) {
-      if (!layer) continue;
+      if (!layer || (layer === edge && retainEdge)) continue;
       const padding = layer === edge && referenceContour ? 24 : 0;
       layer.style.left = `${(parseFloat(surface.style.left) || 0) - padding}px`;
       layer.style.top = `${(parseFloat(surface.style.top) || 0) - padding}px`;
@@ -557,6 +620,7 @@ export function createFusionOptics(surface: HTMLElement, bend = true) {
       shadow.visible(false);
       paintPreference("none");
       pending = undefined;
+      ++rimTicket;
       contourRenderer.cancel();
       contourPainted = false;
       if (surface.hasAttribute("data-lenso-fusion-contour-compute"))
@@ -590,6 +654,7 @@ export function createFusionOptics(surface: HTMLElement, bend = true) {
         base.style.maskImage = contourMask.update(width, height, outline);
         base.style.clipPath = "none";
       }
+      invalidateGroupRim(edge);
       paintFusionContour(
         edge,
         width,
@@ -611,15 +676,17 @@ export function createFusionOptics(surface: HTMLElement, bend = true) {
       spacing: number,
       members: HTMLElement[],
       grouped = false,
+      measured?: Frame["settings"],
     ) {
-      wanted = new Set(members);
+      wanted.clear();
+      for (const member of members) wanted.add(member);
       for (const member of styled) if (!members.includes(member)) clearMember(member);
       // Simulated DOM geometry checks have no material CSS or canvas renderer.
       if (getComputedStyle(surface).getPropertyValue("--lg-material").trim() !== "apple") {
         positionLayers(width, height);
         return;
       }
-      const settings = members.map((member) => readLens(member));
+      const settings = measured ?? members.map((member) => readLens(member));
       const baseline = settings.find(Boolean);
       const wasShared = sharedMaterial;
       sharedMaterial = sharesFusionMaterial(surface, members, settings);
@@ -634,7 +701,9 @@ export function createFusionOptics(surface: HTMLElement, bend = true) {
       const edgePixels = referenceContour
         ? undefined
         : new Uint8Array(Math.ceil(width * 2) * Math.ceil(height * 2));
-      const outline = fusionOutline(width, height, shapes, spacing, grouped, edgePixels);
+      const sample = fusionGeometry(shapes, spacing, grouped);
+      const path = fusionPath(width, height, shapes, spacing, grouped, edgePixels, sample);
+      const outline = outlineURL(width, height, path);
       latest = {
         left: parseFloat(surface.style.left) || 0,
         top: parseFloat(surface.style.top) || 0,
@@ -649,6 +718,28 @@ export function createFusionOptics(surface: HTMLElement, bend = true) {
         settings,
       };
       if (bend) pending = latest;
+      if (bend && baseline?.shape.appleMode) {
+        const next = fusionSample(shapes, spacing, grouped, spare);
+        spare = sceneFusions.get(surface);
+        sceneFusions.set(surface, {
+          ...next,
+          revision,
+          shortSide: Math.min(baseline.width, baseline.height),
+          lens: {
+            ...baseline,
+            width,
+            height,
+            radius: 0,
+            shape: {
+              ...baseline.shape,
+              materialSize: contourShape?.materialSize ?? baseline.shape.materialSize,
+            },
+          },
+          sample,
+        });
+        if (!stopMarks) stopMarks = watchBackdropMarks(startBackdrop);
+        else startBackdrop();
+      }
       const reference = members[settings.findIndex(Boolean)];
       paintPreference(
         sharedMaterial && reference
@@ -656,15 +747,16 @@ export function createFusionOptics(surface: HTMLElement, bend = true) {
               "none"
           : "none",
       );
-      const sample = fusionGeometry(shapes, spacing, grouped);
-      if (referenceContour)
-        shadow.update(width, height, outline, contourShape?.appleMode === "dark");
+      if (referenceContour) shadow.update(width, height, path, contourShape?.appleMode === "dark");
       shadow.visible(ready && referenceContour);
-      positionLayers(width, height);
       // A single rounded capsule keeps its synchronous strip-reuse path; only a
       // contour that must sample the shared field moves off the main thread.
       const asyncContour =
         referenceContour && contourShape?.appleMode === "light" && !sample.roundedRect;
+      // Do not stretch the previous contour over a different plane while the
+      // worker is painting. Commit the new bitmap and bounds together.
+      positionLayers(width, height);
+      const plane = latest;
       paintRim = () => {
         const shape = contourShape && {
           ...contourShape,
@@ -675,24 +767,59 @@ export function createFusionOptics(surface: HTMLElement, bend = true) {
         };
         // Group-light rasterization is the only unbounded per-pixel path; every
         // later geometry or press-clarity change is coalesced off the main thread.
-        if (asyncContour && shape && contourPainted) {
+        const ticket = ++rimTicket;
+        if (
+          asyncContour &&
+          shape &&
+          paintGroupRim(
+            edge,
+            width,
+            height,
+            shape,
+            sceneFusions.get(surface) ?? fusionSample(shapes, spacing, grouped),
+          )
+        ) {
+          contourRenderer.cancel();
+          contourPainted = true;
+          paintedOutline = outline;
+          if (surface.dataset["lensoFusionContourCompute"] !== "webgl")
+            surface.dataset["lensoFusionContourCompute"] = "webgl";
+          return;
+        }
+        invalidateGroupRim(edge);
+        if (asyncContour && shape && contourPainted && paintedOutline === outline) {
           surface.setAttribute("data-lenso-fusion-contour-compute", contourRenderer.backend);
           contourRenderer.request({ width, height, shapes, spacing, grouped, shape }, (image) => {
-            if (stopped) return;
+            if (stopped || latest !== plane || ticket !== rimTicket) return;
             surface.setAttribute("data-lenso-fusion-contour-compute", contourRenderer.backend);
+            // The completed job can precede the latest pointer update.
+            // Its origin belongs to this bitmap, not the current surface.
+            edge.style.left = `${plane.left - 24}px`;
+            edge.style.top = `${plane.top - 24}px`;
+            edge.style.width = `${width + 48}px`;
+            edge.style.height = `${height + 48}px`;
             paintFusionContourPixels(edge, width, height, image);
           });
           return;
         }
         // A synchronous repaint owns the canvas; drop older queued worker pixels.
         contourRenderer.cancel();
-        paintFusionContour(edge, width, height, outline, sample, shape, edgePixels);
+        paintFusionContour(edge, width, height, outline, sample, shape, edgePixels, {
+          shapes,
+          spacing,
+          grouped,
+        });
         contourPainted = true;
+        paintedOutline = outline;
         if (referenceContour) surface.setAttribute("data-lenso-fusion-contour-compute", "idle");
       };
+      // Read the press spring for this geometry before the expensive rim pass.
+      // A clarity change used to render the same geometry twice in one frame.
+      lightState = { shapes, members, spacing };
+      if (ready || !sharedMaterial) paintLight(false);
       paintRim();
       const mask = sharedMaterial
-        ? contourMask.update(width, height, outline)
+        ? contourMask.update(width, height, outline, 0, 0, undefined, path)
         : fusionMasks(width, height, shapes, spacing, outline).bridge;
       edge.style.maskImage = referenceContour ? "none" : mask;
       if (!sharedMaterial && wasShared) {
@@ -707,7 +834,24 @@ export function createFusionOptics(surface: HTMLElement, bend = true) {
       }
       const materialShape = baseline && groupMaterial(baseline.shape);
       const recipe = materialShape && JSON.stringify(materialShape);
-      if (!bend && baseline && reference) {
+      if (sampled && sharedMaterial && baseline && reference) {
+        // The scene consumes live geometry directly. Waiting for SVG maps here
+        // would pin the texture to the previous bounds during a drag.
+        pending = undefined;
+        committed = undefined;
+        surface.style.zIndex = "-1";
+        surface.style.removeProperty("visibility");
+        surface.style.setProperty("--lg-blur", `${baseline.shape.sourceBlur ?? 3}px`);
+        surface.style.setProperty(
+          "--lenso-glass-face-opacity",
+          getComputedStyle(reference).getPropertyValue("--lenso-glass-face-opacity") || "1",
+        );
+        // Even writing the same attribute value delivers a content mutation.
+        // Preserve retained backgrounds when only the fused geometry moved.
+        if (surface.dataset["lensoFusionField"] !== "scene")
+          surface.setAttribute("data-lenso-fusion-field", "scene");
+        showOptics();
+      } else if (!bend && baseline && reference) {
         surface.style.removeProperty("visibility");
         surface.style.backgroundColor = "var(--lenso-glass-container-tint, transparent)";
         surface.style.setProperty(
@@ -745,7 +889,7 @@ export function createFusionOptics(surface: HTMLElement, bend = true) {
       edge.style.zIndex = sharedMaterial ? "-1" : "1";
       if (ready && sharedMaterial) hideMembers(members);
       if (bend) {
-        if (!running) void drain();
+        if (pending && !running) void drain();
       } else {
         surface.style.setProperty("--lg-blur", `${baseline?.shape.sourceBlur ?? 3}px`);
         edge.style.removeProperty("visibility");
@@ -754,7 +898,11 @@ export function createFusionOptics(surface: HTMLElement, bend = true) {
     },
     destroy() {
       stopped = true;
+      stopMarks?.();
+      local.stop();
+      sceneFusions.delete(surface);
       fieldsRenderer?.destroy();
+      releaseGroupRim(edge);
       contourRenderer.destroy();
       surface.removeAttribute("data-lenso-fusion-compute");
       surface.removeAttribute("data-lenso-fusion-field");

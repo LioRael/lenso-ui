@@ -24,17 +24,19 @@ for (const [name, engine] of [
       };
     });
     await page.goto(`${base}/cn/glass-lab`, { waitUntil: "domcontentloaded" });
-    await page.waitForFunction(() => document.querySelector("[data-lenso-fusion-field]"));
+    await page.waitForFunction(() =>
+      document.querySelector("[data-lenso-fusion-field] canvas[data-glass-renderer]"),
+    );
     for (const theme of ["light", "dark"]) {
       if (theme === "dark")
         await page.getByRole("button", { name: "深色外观", exact: true }).click();
       await page.waitForTimeout(1500);
       const state = await page.evaluate(() => {
         const surface = document.querySelector("[data-lenso-glass-fusion]");
-        const id = getComputedStyle(surface)
-          .getPropertyValue("--lg-filter")
-          .match(/#([^)"]+)/)[1];
-        const filter = document.getElementById(id);
+        const texture = surface.querySelector("canvas[data-glass-renderer]");
+        const pixel = texture
+          .getContext("2d")
+          .getImageData(texture.width >> 1, texture.height >> 1, 1, 1).data;
         const canvas = surface.parentElement.querySelector("canvas[data-lenso-glass-outline]");
         const shadow = surface.parentElement.querySelector("[data-lenso-glass-source-shadow]");
         window.shadowWrites = 0;
@@ -58,9 +60,9 @@ for (const [name, engine] of [
         }
         window.contourDraws = 0;
         return {
-          size: filter.getAttribute("data-lenso-tone-size"),
-          transfer: filter.getAttribute("data-lenso-tone-transfer"),
-          shade: !!filter.querySelector('[result="material-shade"]'),
+          size: texture.dataset.glassToneSize,
+          alpha: pixel[3],
+          field: surface.dataset.lensoFusionField,
           shadowVisible: getComputedStyle(shadow).visibility,
           shadowInputs: surface.parentElement.querySelectorAll("[data-lenso-glass-shadow-input]")
             .length,
@@ -79,10 +81,10 @@ for (const [name, engine] of [
         Number(state.size),
         theme === "light" ? Math.min(1, Math.max(0, (memberHeight - 60) / 60)) : 1,
       );
-      assert.equal(state.transfer, "linear");
-      assert.equal(state.shade, false);
+      assert.equal(state.alpha, 255);
+      assert.equal(state.field, "scene");
       assert.equal(state.shadowVisible, "visible");
-      assert.ok(state.shadowInputs >= 1, "copied material must include the source shadow");
+      assert.equal(state.shadowInputs, 0, "the shared scene must not clone the shadow");
       assert.equal(state.contourVisibility, "visible");
       assert.equal(
         state.contourMask,

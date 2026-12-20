@@ -14,18 +14,8 @@ for (const [name, engine] of [
       const errors = [];
       page.on("pageerror", (error) => errors.push(error.message));
       await page.goto(`${base}/cn/docs/react/components/menu`);
-      const trigger = page.getByRole("button", { name: "Actions", exact: true });
+      const trigger = page.getByRole("button", { name: "Menu", exact: true });
       await trigger.waitFor();
-      await trigger.evaluate(
-        (node) =>
-          new Promise((resolve) => {
-            const ready = () => {
-              if (Object.keys(node).some((key) => key.startsWith("__reactProps$"))) resolve();
-              else requestAnimationFrame(ready);
-            };
-            ready();
-          }),
-      );
       await trigger.scrollIntoViewIfNeeded();
       await page.evaluate(() => document.fonts.ready);
       const now = Date.now();
@@ -44,8 +34,7 @@ for (const [name, engine] of [
           const resting = card
             .querySelector('[data-lenso-slot="menu-surface"]')
             .hasAttribute("data-material-resting");
-          const owner = card.closest('[data-lenso-slot="menu-positioner"]');
-          const nativePaint = owner.querySelector("[data-material-live-paints]");
+          const nativePaint = card.querySelector(":scope > [data-material-live-paints]");
           if (nativePaint && !window.handoffPaint) window.handoffPaint = nativePaint;
           return {
             resting,
