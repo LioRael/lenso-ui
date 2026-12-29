@@ -405,12 +405,24 @@ characters.
 This is a reconstruction of supported paint, so small differences in text,
 transparency, filtering and antialiasing are possible.
 
-WebGL 2 and Canvas 2D share scene scheduling and lens parameters. When WebGL
+Shared scenes use **vgpu on WebGPU** by default. The runtime loads the GPU
+module on demand and shares a device across sources. Adapter, pipeline or
+device failure falls back to WebGL 2. All stages share scene scheduling and
+lens parameters. The two GPU stages blend a convex superellipse profile with
+the calibrated bevel. Snell refraction (index 1.5), Schlick reflection and a
+pair of directional highlights give larger lenses more pronounced edges.
+Small controls keep a stronger contribution from the original profile.
+The profile adapts [vgpu-fluted-glass](https://github.com/antfu/vgpu-fluted-glass).
+The package includes precomputed shader bindings. After changing WGSL bindings
+run `bun run generate:scene` in `packages/glass`.
+
+When WebGL
 is unavailable or loses its context, the software stage uses a reduced set of
 samples for diffusion, refraction, dispersion and tone. It can cost more CPU
 and produce different pixels. Fused surfaces sample the union of their
-rounded shapes, including the bridge and grouped corners. WebGL passes up to 16 members as uniforms and uses a floating-point
-texture for larger groups. Both paths evaluate the same union, including
+rounded shapes, including the bridge and grouped corners. WebGPU reads the geometry from a storage buffer.
+WebGL passes up to 16 members as uniforms and uses a floating-point
+texture for larger groups. Both GPU paths evaluate the same union, including
 individual horizontal and vertical corner radii. CSS percentages resolve
 against each axis. Oversized corners scale together, and elliptical arcs
 can cross a member's midpoint. Members can rotate, mirror, skew and scale along
@@ -471,7 +483,7 @@ the contour in CSS pixels. Clear, image and DOM rim sampling keep
 their own filtering. Damage bounds include the
 broader component even when the center looks sharp.
 
-Standalone glass surfaces share a WebGL 2 texture per source, including one
+Standalone glass surfaces share a GPU texture per source, including one
 decoded frame clock per video. Canvas defaults to polling while visible. For
 an editor that knows when its bitmap changes, signal completion instead.
 
@@ -506,7 +518,7 @@ share if enough qualify. Unsupported foreground layouts and ordered scenes
 use independent outputs. The extra surface counts against the scene pixel
 budget.
 
-On full WebGL updates, eligible lenses draw at their final positions and
+On full GPU updates, eligible lenses draw at their final positions and
 the group is copied once. A one-pixel gutter preserves edge sampling when
 the display scales the canvas. Independent lenses share a separate row in
 the same pass when it fits. Before a split or partial update, the renderer
@@ -520,8 +532,9 @@ selection, labels, snapshots and fusion have separate compositing requirements.
 
 Experimental controls for owned scenes
 
-- `data-lenso-backend="webgpu"` on the source requests WebGPU. A failed
-  request tries WebGL 2. Inspect `data-glass-backend` on the output canvas.
+- `data-lenso-backend="webgl"` on a source skips WebGPU for compatibility.
+  `"webgpu"` retains the default selection. Inspect `data-glass-backend` on
+  the output canvas to see the active stage (`webgpu`, `webgl` or `canvas2d`).
 - `--lenso-glass-platform: macos` selects a macOS tone and blur calibration
   for texture rendering. iOS is the default.
 - `data-lenso-layers="ordered"` on a canvas requires unique numeric

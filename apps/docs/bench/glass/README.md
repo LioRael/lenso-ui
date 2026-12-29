@@ -181,3 +181,30 @@ GPU_TIMER=1 node bench/glass/group.mjs "$OUT/group-gpu" "$A" "$B"
 
 Run `node bench/glass/seek.mjs "$B"` separately. It reads back the outer
 contour of a sleeping group after a paused seek, a keyframe edit and cancellation.
+
+### Checking the shared renderer
+
+Run instrumentation separately from timed comparisons. This checks all four
+outputs, including fusion, and logs WebGPU queue submissions, external copies,
+uploaded pixels and six-vertex lens draws independently of mip generation.
+The WebGPU run also destroys the live device and checks that all four outputs
+recover on WebGL 2. The WebGL run hides WebGPU before loading the same bundle.
+
+```sh
+HEADED=1 VERIFY=1 GLASS_BACKEND=webgpu node bench/glass/run.mjs mobile-chromium "$OUT/gpu" 1 "$B"
+HEADED=1 VERIFY=1 GLASS_BACKEND=webgl node bench/glass/run.mjs mobile-chromium "$OUT/gl" 1 "$B"
+```
+
+### Optical reference
+
+Use the same fixture on each revision. Capture a static gradient, grid and
+lettering under small and large surfaces in both color schemes. Set
+`GLASS_BACKEND` to the expected default for that build. Separate navigations
+check a WebGL source override, unavailable WebGPU, adapter rejection and
+software rendering. Compare matching PNGs with `pixels.mjs`.
+
+```sh
+node bench/glass/build.mjs "$OUT/optics-site" optics
+GLASS_BACKEND=webgpu node bench/glass/optics.mjs "$OUT/optics-site" "$OUT/optics"
+node bench/glass/pixels.mjs "$OUT/optics/default-large.png" "$OUT/optics/explicit-large.png"
+```

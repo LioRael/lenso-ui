@@ -8,6 +8,8 @@ for (const engine of [webkit, chromium]) {
   try {
     const page = await browser.newPage({ viewport: { width: 900, height: 700 } });
     page.setDefaultTimeout(12000);
+    if (process.env.GLASS_BACKEND === "webgl")
+      await page.addInitScript(() => Object.defineProperty(navigator, "gpu", { value: undefined }));
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
     await page.goto(base + "/en/glass-lab", { waitUntil: "domcontentloaded" });
@@ -27,6 +29,26 @@ for (const engine of [webkit, chromium]) {
         window.liveTextures.delete(texture);
         return remove.call(this, texture);
       };
+      if (window.GPUQueue) {
+        const copy = GPUQueue.prototype.copyExternalImageToTexture;
+        GPUQueue.prototype.copyExternalImageToTexture = function (src, dst, size) {
+          if (src.source.dataset?.testid === "scene") {
+            if (
+              (size.width ?? size[0]) === src.source.width &&
+              (size.height ?? size[1]) === src.source.height
+            )
+              count.uploads++;
+            else count.patches++;
+            window.liveTextures.add(dst.texture);
+          }
+          return copy.call(this, src, dst, size);
+        };
+        const destroy = GPUTexture.prototype.destroy;
+        GPUTexture.prototype.destroy = function () {
+          window.liveTextures.delete(this);
+          return destroy.call(this);
+        };
+      }
       for (const [object, method] of [
         [WebGL2RenderingContext.prototype, "texImage2D"],
         [WebGL2RenderingContext.prototype, "texSubImage2D"],
@@ -502,8 +524,8 @@ for (const engine of [webkit, chromium]) {
       return c?.getContext("2d").getImageData(60, 30, 1, 1).data[2] > 220;
     });
     if (
-      (await cell.locator("canvas[data-glass-renderer]").getAttribute("data-glass-backend")) ===
-      "webgl"
+      (await cell.locator("canvas[data-glass-renderer]").getAttribute("data-glass-backend")) !==
+      "canvas2d"
     )
       assert.deepEqual(await page.evaluate(() => window.gridCopies), { local: 0, shared: 1 });
     await cell.evaluate((el) => (el.style.left = "80px"));

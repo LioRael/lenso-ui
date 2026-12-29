@@ -92,11 +92,11 @@ function queueTile(
   redraw = true,
 ) {
   // Independent DOM crops share a stage but own different textures. Batch
-  // their viewports before the first WebGL-to-DOM copy. Keep ordered,
+  // their viewports before the first GPU-to-DOM copy. Keep ordered,
   // shared-media and externally presented scenes on their own commit path.
   if (
     !("compose" in on) &&
-    on.backend === "webgl" &&
+    on.backend !== "canvas2d" &&
     !scene.group &&
     !scene.active.size &&
     source.dataset["lensoLayers"] !== "ordered" &&
@@ -186,7 +186,7 @@ function queueTile(
     let surface = mounted ? plan() : undefined;
     try {
       if (surface && batch.dirty.length === tiles.length && surface.direct(on, tiles)) return;
-      // Damage-only updates, ordered layers and WebGPU use local outputs.
+      // Damage-only updates and ordered layers use local outputs.
       // Materialize the previous frame before any partial overwrite.
       if (batch.dirty.length || !mounted) scene.group?.surface?.restore();
       if (ordered) renderLayers(on, tiles, source);
@@ -444,7 +444,7 @@ function upload(
       !media &&
       !plane &&
       !("compose" in on) &&
-      on.backend === "webgl" &&
+      on.backend !== "canvas2d" &&
       source.dataset["lensoLayers"] !== "ordered";
     scene.deferredColor = undefined;
     const valid =
@@ -813,9 +813,7 @@ export function attachMarkedTexture(
       }
       return attachStage(element, source, software, gpu, automatic);
     };
-    const fusion = sceneFusions.get(element);
-    if (fusion) return gl();
-    if (source.dataset["lensoBackend"] !== "webgpu" || !navigator.gpu) return gl();
+    if (source.dataset["lensoBackend"] === "webgl" || !navigator.gpu) return gl();
     let disposed = false;
     let release: (() => void) | undefined;
     let detach: (() => void) | undefined;
@@ -1334,7 +1332,7 @@ function attachStage(
             (!retryPrefetchAt || performance.now() >= retryPrefetchAt) &&
             automatic &&
             !plane &&
-            on.backend === "webgl" &&
+            on.backend !== "canvas2d" &&
             crop.height < extent &&
             box.height >= extent &&
             extent * native <= on.maximum &&

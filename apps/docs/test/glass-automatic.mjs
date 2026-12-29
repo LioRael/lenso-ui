@@ -13,11 +13,13 @@ for (const [engine, software] of [
   const browser = await engine.launch(
     software
       ? { args: ["--disable-gpu", "--disable-webgl", "--disable-accelerated-2d-canvas"] }
-      : {},
+      : { headless: process.env.HEADED !== "1" },
   );
   try {
     const page = await browser.newPage();
     page.setDefaultTimeout(30000);
+    if (software)
+      await page.addInitScript(() => Object.defineProperty(navigator, "gpu", { value: undefined }));
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
     await page.goto(base + "/en/glass-lab", { waitUntil: "domcontentloaded" });
@@ -61,6 +63,24 @@ for (const [engine, software] of [
         throw e;
       }
     };
+    await color(0);
+    // A plain wrapper must not move positioned lenses behind a sibling
+    // scroller. Direct siblings alone cannot detect this ordering bug.
+    await root.evaluate((n) => {
+      const wrapper = document.createElement("div");
+      wrapper.append(...n.children);
+      const feed = document.createElement("div");
+      feed.style.cssText = "position:absolute;inset:0;overflow:auto";
+      feed.innerHTML =
+        '<div style="height:260px;background:blue"></div><div style="height:260px;background:lime"></div>';
+      n.append(feed, wrapper);
+    });
+    await color(2);
+    await root.evaluate((n) => {
+      n.firstChild.scrollTop = 260;
+    });
+    await color(1);
+    await root.evaluate((n) => n.replaceChildren(...n.lastChild.children));
     await color(0);
     // Only a sliver remains visible. Center samples alone would inspect
     // a hidden pixel and miss a resized or displaced optical field.
@@ -1857,13 +1877,22 @@ for (const [engine, software] of [
         n.querySelector("ol").prepend(document.createElement("li"));
       });
       await numbered("Section III.IV", "Row 07 / c");
+      // The section label is unchanged by the next edit. A retained layer
+      // can reuse its pixels without issuing another fillText command.
+      const section = () =>
+        page
+          .getByTestId("lens")
+          .locator("canvas[data-glass-renderer]")
+          .evaluate((c) => c.toDataURL());
+      const previousSection = await section();
       await root.evaluate((n) => {
         window.numbered.clear();
         n.firstChild.firstChild.style.display = "";
         n.firstChild.append(n.firstChild.firstChild);
         n.querySelector("ol").firstChild.value = 16;
       });
-      await numbered("Section III.IV", "Row 14 / c");
+      await numbered("Row 14 / c");
+      assert.ok((await section()) === previousSection, "Retained section changed after list edit");
       await root.evaluate((n) => {
         window.numbered.clear();
         const list = document.createElement("ol");
@@ -2727,7 +2756,9 @@ for (const [engine, software] of [
         '<div style="position:absolute;inset:0;background:blue;transform:perspective(550px) rotateY(-30deg)"><div style="width:50%;height:100%;background:red"></div></div>';
       n.firstChild.replaceWith(host);
     });
-    await splitColors(0, 2);
+    // Measure which side of the projected boundary each lens samples.
+    // The glass scatters some red into the blue side near this boundary.
+    await contrastingColors(0, 2);
     await root.evaluate((n) => {
       const host = n.firstChild;
       host.style.perspective = "650px";
@@ -2767,7 +2798,7 @@ for (const [engine, software] of [
       card.innerHTML =
         '<div style="position:absolute;inset:0;background:red;transform:rotateY(22deg)"></div><div style="position:absolute;inset:0;background:blue;transform:rotateY(-22deg)"></div>';
     });
-    await splitColors(0, 2);
+    await contrastingColors(0, 2);
     await root.evaluate((n) => (n.firstChild.firstChild.firstChild.style.opacity = ".5"));
     await page.waitForFunction(() => {
       const [left, right] = window.samples();
@@ -2848,7 +2879,7 @@ for (const [engine, software] of [
       card.style.background = "white";
       card.style.mixBlendMode = "difference";
     });
-    await splitColors(0, 2);
+    await contrastingColors(0, 2);
     // The first plane extends far beyond the viewport. The second fits
     // visually but would require 72 million local pixels at full density.
     await root.evaluate((n) => {
@@ -3405,8 +3436,9 @@ for (const [engine, software] of [
     }
     await page.setViewportSize(previousViewport);
     await page.evaluate(() => window.union.stop());
-    // A fresh document cannot reuse a WebGL stage from an earlier scene.
+    // A fresh document must reach software without either GPU backend.
     await page.addInitScript(() => {
+      if (navigator.gpu) Object.defineProperty(navigator, "gpu", { value: undefined });
       const context = HTMLCanvasElement.prototype.getContext;
       HTMLCanvasElement.prototype.getContext = function (type, ...args) {
         if (type === "webgl2") {

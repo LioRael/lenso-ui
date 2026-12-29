@@ -82,5 +82,5 @@ export function localStack(parent: CSSStyleDeclaration, owner?: Element) {
     }
     return result;
   }
-  return { add, generated, sorted };
+  return { add, generated, sorted, level };
 }

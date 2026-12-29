@@ -1,3 +1,5 @@
+// Liquid profile adapted from antfu/vgpu-fluted-glass (MIT), Copyright 2026 Anthony Fu.
+// Lenso blends the curve with calibrated transmission and limits its reach on small controls.
 // Filter each broad tap over roughly half the grid spacing. Finer mip
 // levels leave gaps between taps, exaggerating contrast on narrow bands.
 // The separate transmitted ray preserves the sharp center of each step.
@@ -103,9 +105,23 @@ export function sceneBend(wgsl: boolean) {
   ${scalar} insetPt = max(0.0, -edge / ${p}[5].x);
   ${scalar} regular = smoothstep(0.0,0.25,${p}[4].w);
   ${scalar} lip = (0.095+0.265*smoothstep(0.0,0.075,x))*(1.0-x)*(1.0-x);
-  ${scalar} bevel = mix(1.0-sqrt((2.0-x)*x), lip, regular*(1.0-smoothstep(1.8,4.0,insetPt)));
+  // Convex superellipse height h=(1-(1-x)^4)^.25. The slope gives
+  // tan(incident); Snell's law then gives tan(incident-refracted).
+  ${scalar} t = 1.0-x;
+  ${scalar} h = sqrt(sqrt(max(0.00001,1.0-t*t*t*t)));
+  ${scalar} slope = t*t*t/max(h*h*h,0.08)*(1.0-smoothstep(0.72,1.0,x));
+  ${scalar} cosI = 1.0/sqrt(1.0+slope*slope);
+  ${scalar} sinI = slope*cosI;
+  ${scalar} sinR = sinI/1.5;
+  ${scalar} cosR = sqrt(1.0-sinR*sinR);
+  ${scalar} snell = clamp((sinI*cosR-cosI*sinR)/((cosI*cosR+sinI*sinR)*1.118034),0.0,1.0)*(0.35+0.65*h);
+  ${scalar} grazing = 1.0-cosI;
+  ${scalar} fresnel = 0.04+0.96*grazing*grazing*grazing*grazing*grazing;
+  ${scalar} fitted = mix(1.0-sqrt((2.0-x)*x), lip, regular*(1.0-smoothstep(1.8,4.0,insetPt)));
   ${scalar} shortSide = min(${size}.x,${size}.y);
   ${scalar} longSide = max(${size}.x,${size}.y);
+  ${scalar} liquid = mix(0.18,0.62,smoothstep(40.0,112.0,shortSide/${p}[5].x));
+  ${scalar} bevel = mix(fitted,snell,liquid);
   ${scalar} capsule = smoothstep(0.8,1.0,2.0*${p}[1].z/shortSide)*smoothstep(1.0,1.5,longSide/shortSide);
   // Ease the coverage at the tangent where the straight rim meets the arc.
   ${scalar} joinDistance = mix(corner.y,corner.x,step(${size}.y,${size}.x));
@@ -119,7 +135,7 @@ export function sceneBend(wgsl: boolean) {
   // footprint along the refracted ray draws adjacent colors into the rim.
   // Retain the bevel for dispersion and the clear end of the blend.
   ${scalar} scatterShift = pull * (1.0-regular);
-  ${scalar} detailShift = ${bend} * regular * transmitted;
+  ${scalar} detailShift = ${bend} * regular * mix(transmitted,snell,liquid*(1.0-0.8*regular));
   // The transverse component appears between 64 and 68 layout points
   // in the grating sweep. Express it in lens coordinates, independent
   // of the radius and the axis along which the edge runs.
@@ -149,9 +165,9 @@ export function transmissionSample(wgsl: boolean) {
     ${wgsl ? "let" : vec} ray = ${wgsl ? "center" : "base"} - direction * (detailShift * invLength);
     // A narrower image contributes less energy at the bevel. Shrink
     // both the tap offsets and their mip footprint, leaving the face intact.
-    ${scalar} detailWeight = ${p}[4].w * (1.0 - 0.2*shoulderBand);
-    ${scalar} detailLevel = max(0.0, ${p}[3].y + ${p}[5].z - (0.5+0.5*edgeResponse)*shoulderBand);
-    ${scalar} rayWidth = ${p}[5].w * (1.0 - (0.3+0.2*edgeResponse)*shoulderBand);
+    ${scalar} detailWeight = ${p}[4].w * (1.0 - 0.2*shoulderBand) + (1.0-${p}[4].w)*liquid*snell*0.1;
+    ${scalar} detailLevel = max(0.0, ${p}[3].y + ${p}[5].z - (0.5+0.5*edgeResponse)*shoulderBand - liquid*snell);
+    ${scalar} rayWidth = ${p}[5].w * (1.0 - (0.3+0.2*edgeResponse)*shoulderBand)*(1.0-liquid*snell);
     ${wgsl ? "var detail:vec4f" : "vec4 detail"};
     if (rayWidth > 0.0) {
       ${wgsl ? "let" : vec} a = ${vec}(0.54, 0.22)*rayWidth;
@@ -167,4 +183,27 @@ export function transmissionSample(wgsl: boolean) {
     ${scalar} gain = edgeResponse * smoothstep(0.98,1.0,detail.a) * (1.0-2.0*${p}[4].y);
     ${scalar} crossWeight = gain * detailWeight * (1.0-detailWeight);
     ${color} = mix(${color}, detail, detailWeight) + ${wgsl ? "vec4f" : "vec4"}(crossWeight*difference*difference, 0.0);`;
+}
+
+// Sample back toward the exterior within the existing bend footprint.
+// Reflect local colour and add opposed key and bounce arcs beneath the DOM rim.
+export function liquidReflection(wgsl: boolean) {
+  const scalar = wgsl ? "let" : "float";
+  const vec = wgsl ? "vec2f" : "vec2";
+  const normal = wgsl ? "normal" : "out_";
+  const point = wgsl
+    ? "halfSize+pos/p[2].w+normal*p[2].y*snell"
+    : "size*0.5+from/zoom+out_*bend*snell";
+  const sample = wgsl
+    ? `tap(${point},0.0)`
+    : `textureLod(under,(origin+sourcePoint(${point}))/span,0.0)`;
+  return `
+    if(snell>0.001){
+      ${wgsl ? "let" : "vec4"} env = ${sample};
+      ${scalar} alignLight = dot(${normal},${vec}(-0.707107,-0.707107));
+      ${scalar} arcs = smoothstep(-0.1,0.95,alignLight)+0.36*smoothstep(-0.1,0.95,-alignLight);
+      ${scalar} glint = liquid*snell*(0.08+arcs)*(0.18+0.5*fresnel);
+      lit=mix(lit,env.rgb/max(env.a,0.00001),env.a*liquid*fresnel*snell);
+      lit=lit+(1.0-lit)*glint;
+    }`;
 }

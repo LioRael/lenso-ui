@@ -6,6 +6,7 @@ import {
   scatterKernel,
   sceneFinish,
   sceneBend,
+  liquidReflection,
   transmissionSample,
 } from "./scene-scatter.js";
 import { fusionShader } from "./scene-fusion.js";
@@ -189,6 +190,7 @@ void main() {
   vec3 lit=params[4].z>0.5 ? desktopTone(rgb,tone.y,tone.z) : calibratedTone(rgb,tone.x,tone.y,tone.z);
   if (params[4].w > 0.0)
     lit = finish(lit, max(0.0,-edge) / params[5].x, out_, tone.z, 1.0-tone.y);
+  ${liquidReflection(false)}
   colour = vec4(lit * shown.a, shown.a) * coverage;
 }`;
 }

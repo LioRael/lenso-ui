@@ -220,6 +220,13 @@ sources. Rebuild with the repository's pinned Node/Bun versions and
 module. No additional restrictions are imposed on modification or reverse
 engineering of these adapted modules for debugging such modifications.
 
+## Liquid glass optics
+
+The GPU scene material in `packages/glass/src/scene-scatter.ts` adapts the
+[liquid profile from vgpu-fluted-glass](https://github.com/antfu/vgpu-fluted-glass/tree/6ab31b0c1fca60d526aea07a108568749c6c9567)
+under the Glass MIT license below. Lenso adjusts the surface, transmission,
+reflection and highlights for local scene sampling and generates WGSL and GLSL.
+
 ## Other notices
 
 The preserved primitives retain their original MIT terms in the root LICENSE.
@@ -244,6 +251,7 @@ MIT License
 Copyright (c) 2026 Kelvin Zhang
 Copyright (c) 2026 Moein Saharkhiz
 Copyright (c) 2026 MyGo contributors
+Copyright (c) 2026 Anthony Fu <https://github.com/antfu>
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

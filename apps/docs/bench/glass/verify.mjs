@@ -5,12 +5,34 @@ export async function verify(page, url, filename) {
     const log = (window.paintLog = {
       sent: 0,
       gl: {},
+      webgpu: { draws: 0, pixels: 0, copies: 0, submissions: 0 },
       answers: {},
       workers: 0,
       terminated: 0,
       used: 0,
       closed: 0,
     });
+    // Count the actual six-vertex lens draws separately from mipmap passes.
+    const queue = window.GPUQueue?.prototype;
+    if (queue) {
+      const copy = queue.copyExternalImageToTexture;
+      queue.copyExternalImageToTexture = function (source, dest, size) {
+        log.webgpu.copies++;
+        log.webgpu.pixels += (size.width ?? size[0]) * (size.height ?? size[1]);
+        return copy.call(this, source, dest, size);
+      };
+      const submit = queue.submit;
+      queue.submit = function (commands) {
+        log.webgpu.submissions++;
+        return submit.call(this, commands);
+      };
+      const pass = GPURenderPassEncoder.prototype;
+      const draw = pass.draw;
+      pass.draw = function (...args) {
+        if (args[0] === 6) log.webgpu.draws++;
+        return draw.apply(this, args);
+      };
+    }
     const gl = window.WebGL2RenderingContext?.prototype;
     if (gl) {
       for (const name of [
@@ -70,6 +92,18 @@ export async function verify(page, url, filename) {
       }
     };
   });
+  const backend = process.env.GLASS_BACKEND;
+  if (backend === "webgpu")
+    await page.addInitScript(() => {
+      const request = GPUAdapter.prototype.requestDevice;
+      GPUAdapter.prototype.requestDevice = async function (...args) {
+        const device = await request.apply(this, args);
+        window.destroyGlassDevice = () => device.destroy();
+        return device;
+      };
+    });
+  if (backend === "webgl")
+    await page.addInitScript(() => Object.defineProperty(navigator, "gpu", { value: undefined }));
   await page.goto(url.split("?")[0]);
   const records = [];
   async function sample(label) {
@@ -119,7 +153,35 @@ export async function verify(page, url, filename) {
   await page.evaluate(() => window.workload.mount());
   await sample("remount");
   await sample("settled");
+  if (backend === "webgpu") {
+    // Destroy a live device with all four lenses mounted. A cold fallback
+    // does not exercise migration of existing subscriptions and textures.
+    await page.evaluate(() => window.destroyGlassDevice());
+    await page.waitForFunction(() => {
+      const { tiles } = window.workload.audit();
+      return tiles.length === 4 && tiles.every(([actual]) => actual === "webgl");
+    });
+    await sample("device-loss");
+  }
   await page.evaluate(() => window.workload.unmount());
   await sample("end");
+  // A healthy WebGL fallback otherwise makes a broken WebGPU renderer pass.
+  if (backend) {
+    for (const r of records) {
+      if (r.issues.length) throw Error(JSON.stringify(r.issues));
+      if (["released", "end"].includes(r.label)) {
+        if (r.canvases) throw Error("Canvases still mounted at " + r.label);
+        continue;
+      }
+      if (r.label === "remount") continue;
+      const expected = r.label === "device-loss" ? "webgl" : backend;
+      if (r.fused !== 10 || r.tiles.length !== 4 || r.tiles.some(([actual]) => actual !== expected))
+        throw Error(
+          "Expected four " + expected + " outputs at " + r.label + ": " + JSON.stringify(r.tiles),
+        );
+    }
+    if (backend === "webgpu" && records[1].webgpu.draws <= records[0].webgpu.draws)
+      throw Error("Scrolling did not draw WebGPU lenses");
+  }
   return records;
 }

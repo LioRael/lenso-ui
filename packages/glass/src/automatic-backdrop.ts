@@ -296,6 +296,7 @@ function automaticBackdrop(
   // Portals inherit the trigger paint stack, but sample at the panel bounds.
   if (anchor?.isConnected && anchor.ownerDocument === element.ownerDocument) foreground = anchor;
   let inner: BackdropLayer[] = [];
+  let foregroundStyle = reads.style(foreground);
   let nearest: { source: HTMLElement; layers: BackdropLayer[] } | undefined;
   function finish(source: HTMLElement, layers: BackdropLayer[]) {
     if (layers.length) localLayers.set(element, layers);
@@ -351,7 +352,7 @@ function automaticBackdrop(
     stack.generated(host, "::before");
     for (const node of contents) {
       if (node === foreground) {
-        stack.add(node, reads.style(foreground));
+        stack.add(node, foregroundStyle);
         continue;
       }
       if (
@@ -501,6 +502,18 @@ function automaticBackdrop(
         inner = [{ host, below: layers }];
       else inner = layers;
     } else if (scope) return stop();
+    // A plain in-flow wrapper does not isolate an absolutely positioned lens.
+    // Carry its stacking level outward so a positioned scroller behind the
+    // wrapper is not sorted above the lens. Stop at a real stacking context.
+    if (
+      stack.level(css) ||
+      css.contain !== "none" ||
+      css.willChange !== "auto" ||
+      css.containerType !== "normal" ||
+      css.zIndex !== "auto" ||
+      foregroundStyle.position === "static"
+    )
+      foregroundStyle = css;
     foreground = host;
   }
   return stop();

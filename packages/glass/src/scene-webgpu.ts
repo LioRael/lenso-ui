@@ -2,167 +2,92 @@
 // WGSL implementation of the marked texture material. Coordinates are top-left.
 import { retainSceneDevice } from "./gpu-backdrop.js";
 import { renderPipeline } from "./gpu-pipeline.js";
-import { toneShader, desktopToneShader } from "./material-tone.js";
 import {
-  scatterLodBias,
-  scatterColor,
-  scatterKernel,
-  sceneFinish,
-  sceneBend,
-  transmissionSample,
-} from "./scene-scatter.js";
+  draw,
+  frame,
+  initFromDevice,
+  sampler,
+  storage,
+  surface,
+  texture as allocateTexture,
+  type Texture,
+  type StorageBuffer,
+  type Gpu,
+} from "vgpu";
+import { scrollCompositor } from "./scene-plane-webgpu.js";
+import { shader, mip } from "./scene-wgsl.js";
+import { reflection } from "./scene-reflection.js";
 import type { Stage, SceneTexture, Tile } from "./scene-plan.js";
 
-const base = `
-struct Vertex { @builtin(position) position:vec4f, @location(0) st:vec2f }
-@vertex fn vertex(@builtin(vertex_index) id:u32)->Vertex{
- let st=vec2f(f32((id<<1u)&2u),f32(id&2u));
- return Vertex(vec4f(st*vec2f(2,-2)+vec2f(-1,1),0,1),st);
+// Each draw addresses a rectangle in a single strip. Vary clip coordinates in
+// the vertex shader instead of opening one pass per viewport. The first eight
+// vec4s retain the shared GL material layout; the rest describe placement and
+// the optional five-row union field.
+interface Slot {
+  data: Float32Array<ArrayBuffer>;
+  buffer: StorageBuffer;
+  previous?: Tile["values"];
 }
-@group(0) @binding(0) var pixels:texture_2d<f32>;
-@group(0) @binding(1) var bilinear:sampler;
-`;
-const mip =
-  base +
-  `@fragment fn fragment(v:Vertex)->@location(0) vec4f {
- return textureSampleLevel(pixels,bilinear,v.st,0);
-}`;
-const shader =
-  base +
-  toneShader("wgsl") +
-  desktopToneShader("wgsl") +
-  `
-@group(0) @binding(2) var<uniform> p:array<vec4f,8>;
-${sceneFinish(true)}
-fn sourcePoint(at:vec2f)->vec2f{
- let center=p[0].xy*0.5;
- let delta=at-center-p[7].zw;
- return center+mat2x2f(p[6].xy,p[6].zw)*delta/max(0.00001,1.0+dot(p[7].xy,delta));
+function createSlot(gpu: Gpu, length: number): Slot {
+  const data = new Float32Array(2 ** Math.ceil(Math.log2(length)));
+  return { data, buffer: storage(gpu, data.byteLength, "read") };
 }
-fn sourceTap(at:vec2f,l:f32)->vec4f{
- return textureSampleLevel(pixels,bilinear,(p[0].zw+at)/p[1].xy,l);
-}
-fn tap(at:vec2f,l:f32)->vec4f{
- return sourceTap(sourcePoint(at),l);
-}
-var<private> edgeResponse:f32;
-fn softSample(point:vec2f,l:f32)->vec4f{
- let at=sourcePoint(point);
- if(l<0.5){return sourceTap(at,l);}
- var sum=vec4f(0);
- if(p[4].w>0.0){
-   let lod=max(0.0,l-${scatterLodBias});
-   let stepSize=exp2(l)*p[1].xy/vec2f(textureDimensions(pixels));
-   let reference=vec3f(p[4].y);
-   var energy=vec3f(0);
-   var v:vec4f;
-   var d:vec3f;
-   ${scatterKernel(true)}
-   ${scatterColor(true)}
-   return vec4f(mix(sum.rgb,min(scatter,vec3f(sum.a)),opacity*(1.0-p[4].x)),sum.a);
- }
- let lod=max(l-1,0.0);
- let delta=exp2(lod)*p[1].xy/vec2f(textureDimensions(pixels));
- for(var j=-1;j<=1;j++){for(var i=-1;i<=1;i++){
-   let weight=f32((2-abs(i))*(2-abs(j)))/16.0;
-   sum+=weight*sourceTap(at+vec2f(f32(i),f32(j))*delta,lod);
- }}
- return sum;
-}
-@fragment fn fragment(v:Vertex)->@location(0) vec4f{
- let halfSize=p[0].xy*0.5;
- let pos=v.st*p[0].xy-halfSize;
- let q=abs(pos)-halfSize;
- let corner=q+vec2f(p[1].z);
- let edge=length(max(corner,vec2f(0)))+min(max(corner.x,corner.y),0.0)-p[1].z;
- let curve=q+vec2f(p[1].w);
- var normal=select(vec2f(0,sign(pos.y)),vec2f(sign(pos.x),0),curve.x>curve.y);
- if(all(curve>vec2f(0))){normal=sign(pos)*normalize(curve);}
- let x=saturate(-edge/max(p[2].x,0.001));
- ${sceneBend(true)}
- let center=halfSize+pos/p[2].w-normal*scatterShift;
- let spread=normal*pull*p[2].z;
- let level=max(0.0,p[3].x+p[3].y);
- var c:vec4f;
- if(p[3].z>0.5){
- let r=tap(center-spread,level);let g=tap(center-0.5*spread,level);let b=tap(center,level);
- c=vec4f(r.r,g.g,b.b,(r.a+g.a+b.a)/3);
- }else if(dot(spread,spread)<0.04){
- c=softSample(center,level);
- }
- else if(p[4].w>0.0 && length(spread)<=exp2(p[3].x)*0.125){
- let offset=spread*(7.0/9.0);
- let a=softSample(center+offset,level);
- let b=softSample(center,level);
- let d=softSample(center-offset,level);
- c=vec4f(a.r,(6.0*(a.g+d.g)+37.0*b.g)/49.0,d.b,(a.a+b.a+d.a)/3.0);
- }
- else{
- let wide=max(level,p[3].y+log2(max(length(spread)/3,1.0)));
- var sum=vec4f(0);
- for(var i=-3;i<=3;i++){
- let weights=max(vec3f(0),vec3f(3)-abs(vec3f(f32(i))-vec3f(3,0,-3)));
- sum+=softSample(center+spread*f32(i)/3,wide)*vec4f(weights/vec3f(6,9,6),1.0/7);
- }
- c=sum;
- }
- if(p[4].w>0.0){
- ${transmissionSample(true)}
- }
- let rgb=c.rgb/max(c.a,0.00001);
- if(p[4].z>0.5){return vec4f(desktopTone(rgb,p[4].x,p[4].y)*c.a,c.a);}
- var lit=calibratedTone(rgb,p[3].w,p[4].x,p[4].y);
- if(p[4].w>0.0){lit=finish(lit,max(0.0,-edge)/p[5].x,normal,p[4].y,1.0-p[4].x);}
- return vec4f(lit*c.a,c.a)*coverage;
-}`;
 
 async function makeStage(device: GPUDevice, doc: Document): Promise<Stage> {
-  const format = navigator.gpu.getPreferredCanvasFormat();
-  const [downsample, glass] = await Promise.all([
-    renderPipeline(device, mip),
-    renderPipeline(device, shader, format),
-  ]);
+  const gpu = await initFromDevice(device);
+  try {
+    return await createStage(gpu, doc);
+  } catch (error) {
+    gpu.dispose();
+    throw error;
+  }
+}
+
+async function createStage(gpu: Gpu, doc: Document): Promise<Stage> {
+  const device = gpu.gpu;
   const canvas = doc.createElement("canvas");
-  const context = canvas.getContext("webgpu");
-  if (!context) throw new Error("No WebGPU canvas");
-  context.configure({ device, format, alphaMode: "premultiplied" });
-  const sampler = device.createSampler({
+  const output = surface(gpu, canvas, {
+    size: [1, 1],
+    dpr: 1,
+    autoResize: false,
+    alphaMode: "premultiplied",
+    clearColor: [0, 0, 0, 0],
+  });
+  const bilinear = sampler(gpu, {
     minFilter: "linear",
     magFilter: "linear",
     mipmapFilter: "linear",
   });
-  const bind = (pipeline: GPURenderPipeline, view: GPUTextureView, buffer?: GPUBuffer) =>
-    device.createBindGroup({
-      layout: pipeline.getBindGroupLayout(0),
-      entries: [
-        { binding: 0, resource: view },
-        { binding: 1, resource: sampler },
-        ...(buffer ? [{ binding: 2, resource: { buffer } }] : []),
-      ],
-    });
-  const begin = (encoder: GPUCommandEncoder, view: GPUTextureView, partial = false) =>
-    encoder.beginRenderPass({
-      colorAttachments: [
-        { view, loadOp: partial ? "load" : "clear", clearValue: [0, 0, 0, 0], storeOp: "store" },
-      ],
-    });
-  const failed = new Set<() => void>();
-  void device.lost.then(() => {
-    for (const fail of [...failed]) fail();
+  const glass = draw(gpu, {
+    label: "Lenso Glass",
+    shader: { ...reflection, wgsl: shader },
+    vertices: 6,
   });
-  const views = new WeakMap<SceneTexture, GPUTextureView>();
-  const slots: {
-    buffer: GPUBuffer;
-    values?: Tile["values"];
-    view?: GPUTextureView;
-    group?: GPUBindGroup;
-  }[] = [];
+  // Individual mip views need load-preserving partial passes. Keep them on
+  // the same device and queue as vgpu without copying to temporary targets.
+  const [downsample, compositor] = await Promise.all([
+    renderPipeline(device, mip),
+    scrollCompositor(gpu),
+    glass.compile(output),
+  ]);
+  const failed = new Set<() => void>();
+  const invalidate = () => {
+    for (const fail of [...failed]) fail();
+  };
+  gpu.onError(() => queueMicrotask(invalidate));
+  void gpu.lost.then(() => {
+    invalidate();
+    gpu.dispose();
+  });
+  const textures = new WeakMap<SceneTexture, Texture>();
+  const slots: Slot[] = [];
+  let lastDrawable: GPUTexture | undefined;
   return {
     backend: "webgpu",
     maximum: device.limits.maxTextureDimension2D,
     failed,
     allocate() {
-      let texture: GPUTexture | undefined;
+      let texture: Texture | undefined;
       let levels: { input: GPUBindGroup; output: GPUTextureView }[] = [];
       function update(
         input: GPUCopyExternalImageSource,
@@ -174,17 +99,35 @@ async function makeStage(device: GPUDevice, doc: Document): Promise<Stage> {
       ) {
         device.queue.copyExternalImageToTexture(
           { source: input, origin },
-          { texture: texture!, premultipliedAlpha: true, origin: [x, y] },
+          { texture: texture!.gpu, premultipliedAlpha: true, origin: [x, y] },
           [width, height],
         );
         const encoder = device.createCommandEncoder();
-        let w = texture!.width,
-          h = texture!.height;
+        mips(encoder, x, y, width, height);
+      }
+      function mips(
+        encoder: GPUCommandEncoder,
+        x: number,
+        y: number,
+        width: number,
+        height: number,
+      ) {
+        let w = texture!.gpu.width,
+          h = texture!.gpu.height;
         let right = x + width,
           bottom = y + height;
         for (const layer of levels) {
           const partial = x > 0 || y > 0 || right < w || bottom < h;
-          const pass = begin(encoder, layer.output, partial);
+          const pass = encoder.beginRenderPass({
+            colorAttachments: [
+              {
+                view: layer.output,
+                loadOp: partial ? "load" : "clear",
+                storeOp: "store",
+                clearValue: [0, 0, 0, 0],
+              },
+            ],
+          });
           if (partial) {
             // Map the bilinear filter support through the actual level sizes.
             // Simple halving misses the last sample of odd-sized images.
@@ -205,7 +148,57 @@ async function makeStage(device: GPUDevice, doc: Document): Promise<Stage> {
         }
         device.queue.submit([encoder.finish()]);
       }
+
+      function ensure(width: number, height: number) {
+        if (texture?.gpu.width !== width || texture.gpu.height !== height) {
+          texture?.destroy();
+          const count = 1 + Math.floor(Math.log2(Math.max(width, height)));
+          texture = allocateTexture(gpu, {
+            kind: "2d",
+            size: [width, height],
+            format: "rgba8unorm",
+            mipLevelCount: count,
+            usage: ["copy_dst", "render_attachment", "texture_binding"],
+          });
+          textures.set(resource, texture);
+          const view = (i: number) => texture!.createView({ baseMipLevel: i, mipLevelCount: 1 });
+          levels = Array.from({ length: count - 1 }, (_, i) => ({
+            input: device.createBindGroup({
+              layout: downsample.getBindGroupLayout(0),
+              entries: [
+                { binding: 0, resource: view(i) },
+                { binding: 1, resource: bilinear },
+              ],
+            }),
+            output: view(i + 1),
+          }));
+          return true;
+        }
+        return false;
+      }
       const resource: SceneTexture = {
+        composite(request) {
+          const { width, height } = request.scroll.canvas;
+          const allocated = ensure(width, height);
+          const encoder = device.createCommandEncoder();
+          try {
+            compositor.encode(
+              encoder,
+              texture!.createView({ baseMipLevel: 0, mipLevelCount: 1 }),
+              request,
+              allocated,
+            );
+          } catch {
+            compositor.release();
+            if (allocated) throw Error("Glass scroll allocation failed");
+            return false;
+          }
+          const clip = allocated ? undefined : request.patch;
+          if (clip)
+            mips(encoder, clip.left, clip.top, clip.right - clip.left, clip.bottom - clip.top);
+          else mips(encoder, 0, 0, width, height);
+          return true;
+        },
         patchSource(input, { left, top, right, bottom }) {
           update(input, left, top, right - left, bottom - top, [left, top]);
         },
@@ -213,79 +206,91 @@ async function makeStage(device: GPUDevice, doc: Document): Promise<Stage> {
           update(input, x, y, input.width, input.height);
         },
         upload(input, width, height) {
-          if (texture?.width !== width || texture.height !== height) {
-            texture?.destroy();
-            const count = 1 + Math.floor(Math.log2(Math.max(width, height)));
-            texture = device.createTexture({
-              size: [width, height],
-              format: "rgba8unorm",
-              mipLevelCount: count,
-              usage:
-                GPUTextureUsage.COPY_DST |
-                GPUTextureUsage.RENDER_ATTACHMENT |
-                GPUTextureUsage.TEXTURE_BINDING,
-            });
-            views.set(resource, texture.createView());
-            const view = (i: number) => texture!.createView({ baseMipLevel: i, mipLevelCount: 1 });
-            levels = Array.from({ length: count - 1 }, (_, i) => ({
-              input: bind(downsample, view(i)),
-              output: view(i + 1),
-            }));
-          }
+          ensure(width, height);
           update(input, 0, 0, width, height);
           return true;
         },
         dispose() {
           texture?.destroy();
-          views.delete(resource);
-          if (!failed.size) {
-            for (const slot of slots) slot.buffer.destroy();
-            slots.length = 0;
-            canvas.width = canvas.height = 1;
+          textures.delete(resource);
+          if (!failed.size && !gpu.disposed) {
+            compositor.release();
+            lastDrawable = undefined;
+            output.resize([1, 1]);
           }
         },
       };
       return resource;
     },
-    draw(tiles, width, height) {
-      if (canvas.width !== width) canvas.width = width;
-      if (canvas.height !== height) canvas.height = height;
-      const encoder = device.createCommandEncoder();
-      const pass = begin(encoder, context.getCurrentTexture().createView());
-      pass.setPipeline(glass);
+    draw(tiles, width, height, presentation) {
+      if (canvas.width !== width || canvas.height !== height) output.resize([width, height]);
+      // WebKit caches the first snapshot of a drawable. A dependent layer
+      // or a second scroll update before presentation needs a fresh one.
+      // Avoid reconfiguring the canvas in the usual one-strip frame.
+      const drawable = output.context.getCurrentTexture();
+      if (drawable === lastDrawable) {
+        canvas.width = width;
+        lastDrawable = output.context.getCurrentTexture();
+      } else lastDrawable = drawable;
+      frame(gpu, (f) =>
+        f.pass(output, (pass) => {
+          let x = 0;
+          for (const [i, tile] of tiles.entries()) {
+            const { params, values } = tile;
+            const { fusion } = params;
+            const at = presentation?.positions.get(tile);
+            const pad = at?.pad ?? 0;
+            const size = 44 + (fusion?.geometry.length ?? 0);
+            let slot = slots[i];
+            if (!slot || slot.data.length < size) slots[i] = slot = createSlot(gpu, size);
+            const { data, buffer } = slot;
+            const left = ((at?.x ?? x) - pad) / width,
+              top = ((at?.y ?? 0) - pad) / height;
+            const w = (params.width + 2 * pad) / width,
+              h = (params.height + 2 * pad) / height;
+            if (
+              fusion ||
+              slot.previous !== values ||
+              data[32] !== Math.fround(left) ||
+              data[33] !== Math.fround(top) ||
+              data[34] !== Math.fround(w) ||
+              data[35] !== Math.fround(h) ||
+              data[36] !== pad ||
+              data[37]
+            ) {
+              data.set(values);
+              data.set(
+                [
+                  left,
+                  top,
+                  w,
+                  h,
+                  pad,
+                  fusion?.count ?? 0,
+                  fusion?.blend ?? 0,
+                  fusion?.progress ?? 1,
+                ],
+                32,
+              );
+              if (fusion) {
+                data[40] = fusion.rects.length / 4;
+                data.set(fusion.geometry, 44);
+              }
+              buffer.write(data);
+              slot.previous = values;
+            }
+            glass.set({ pixels: textures.get(tile.texture), bilinear, p: buffer });
+            pass.draw(glass);
+            x += params.width;
+          }
+        }),
+      );
+      if (presentation) return presentation.copy(canvas);
       let x = 0;
-      for (const [i, tile] of tiles.entries()) {
-        if (!slots[i])
-          slots.push({
-            buffer: device.createBuffer({
-              size: 128,
-              usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
-            }),
-          });
-        const slot = slots[i]!,
-          view = views.get(tile.texture)!;
-        if (slot.view !== view) {
-          slot.view = view;
-          slot.group = bind(glass, view, slot.buffer);
-        }
-        if (slot.values !== tile.values) {
-          device.queue.writeBuffer(slot.buffer, 0, tile.values);
-          slot.values = tile.values;
-        }
-        pass.setViewport(x, 0, tile.params.width, tile.params.height, 0, 1);
-        pass.setScissorRect(x, 0, tile.params.width, tile.params.height);
-        pass.setBindGroup(0, slot.group!);
-        pass.draw(3);
-        x += tile.params.width;
-      }
-      pass.end();
-      device.queue.submit([encoder.finish()]);
-      x = 0;
       for (const tile of tiles) {
         tile.present(canvas, x, 0);
         x += tile.params.width;
       }
-      while (slots.length > tiles.length) slots.pop()!.buffer.destroy();
     },
   };
 }

@@ -336,7 +336,7 @@ export function sharedSurface(
     },
     restore,
     direct(stage, all) {
-      if (stage.backend !== "webgl") return false;
+      if (stage.backend === "canvas2d") return false;
       // Shared lenses occupy their final positions. Put independent lenses
       // in a separate row below the image, beyond its clamp gutter.
       const positions: Presentation["positions"] = new Map();
