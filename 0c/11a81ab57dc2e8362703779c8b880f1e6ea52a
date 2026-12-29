@@ -1,0 +1,109 @@
+.changeset/shared-glass-scenes.md
+  s_26601fccf225ab::t_5c0ab1b1fb50f0 5,7
+apps/docs/bench/glass/README.md
+  s_26601fccf225ab::t_f9f3e993600288 191,203,213-222
+apps/docs/bench/glass/optics.mjs
+  s_9ef05da41aac86::t_0ebbed08965b49 20,22,38-42,59,63-65,89-90,92-94
+apps/docs/bench/glass/verify.mjs
+  s_9ef05da41aac86::t_4f7233cc9920e4 8,16-23,110,117,176-179,182-186,189-190,196-197,205-208
+apps/docs/package.json
+  s_9ef05da41aac86::t_f4907ed7524120 43
+apps/docs/src/components/glass-scene-background.ts
+  s_9ef05da41aac86::t_4610b13431a46b 1,4-29,32-40,43,45-128
+apps/docs/src/components/glass-scene-compat.ts
+  s_9ef05da41aac86::t_77ccf8391ba695 1-116
+apps/docs/src/components/glass-scene-lab.tsx
+  s_9ef05da41aac86::t_57954f3addacb5 281-283,297,332-354,366
+apps/docs/test/glass-composition.mjs
+  s_9ef05da41aac86::t_86e1314db70101 22-23
+apps/docs/test/glass-fusion-contour.mjs
+  s_9ef05da41aac86::t_9f452e5c3e9f67 5,83,85-88,111,209-212
+apps/docs/test/glass-vgpu.mjs
+  s_26601fccf225ab::t_8a159ecee4fb56 1-128
+apps/docs/test/glass-worker.mjs
+  s_26601fccf225ab::t_62c7e703a34806 14,16-19,115
+apps/docs/test/live-rim-fallback.mjs
+  s_9ef05da41aac86::t_4c506cde2526d0 16-17
+apps/docs/test/live-rim-fixture.ts
+  s_9ef05da41aac86::t_ad14bc6c32c3d0 2-6
+apps/docs/test/live-rim-gpu.mjs
+  s_9ef05da41aac86::t_38a14df610964c 19,44,118,146,170,172
+packages/glass/README.md
+  s_26601fccf225ab::t_7eca2e671a7080 65,69,409-414,539-540,567,569-572,575,577,580-589,597-608,614-615,628,634-635,677,761,766,775-777
+packages/glass/scripts/prepare-scene.ts
+  s_9ef05da41aac86::t_2360cbd043857d 3,7-16,19-26
+packages/glass/src/fusion-compute.ts
+  s_9ef05da41aac86::t_dbf9997b5feaf5 1-69
+packages/glass/src/fusion-gpu.ts
+  s_9ef05da41aac86::t_2e98fa882ac828 3,10-13,16-24,27,29,34,42,53,58,60-66,70-86
+packages/glass/src/fusion-optics.ts
+  s_26601fccf225ab::t_a72e6d112cd9d6 2-7,789-791,795-803
+packages/glass/src/fusion-reflection.ts
+  s_26601fccf225ab::t_f3fba5bdd0f1de 1-131
+packages/glass/src/glass-scene.ts
+  s_9ef05da41aac86::t_424ae949f5caac 552
+packages/glass/src/gpu-backdrop.ts
+  s_9ef05da41aac86::t_7c4bdd042e02b7 99,116
+packages/glass/src/gpu-blur.ts
+  s_9ef05da41aac86::t_6c8a2dc4974257 4-5,35,37-38,41,141,143-144,147
+packages/glass/src/gpu-optics.ts
+  s_9ef05da41aac86::t_b2db52e5d1cfd8 1-2,222,240,249-250,253-262,265
+packages/glass/src/index.ts
+  s_9ef05da41aac86::t_d69b5454fe084b 21-29
+packages/glass/src/live-rim-gpu.ts
+  s_9ef05da41aac86::t_b8709508cb60ef 87,93,115-154,156,359,377-382,396-400,484-488,498-499,584-585
+packages/glass/src/live-rim-webgpu.ts
+  s_9ef05da41aac86::t_a99aa825b23a35 1-139
+packages/glass/src/marked-texture.ts
+  s_9ef05da41aac86::t_0fba959f55047e 820-853,1464-1472
+packages/glass/src/scene-direct.ts
+  s_9ef05da41aac86::t_ebdc8f159f88d7 1-292
+packages/glass/src/scene-fusion-wgsl.ts
+  s_9ef05da41aac86::t_2d62021cfeb0ea 2-5,13,89
+packages/glass/src/scene-primitives.ts
+  s_9ef05da41aac86::t_e2403ea31f32ab 1-2,14-18,20-24,27-44,47,49-58,61-64,66,68-69,71-73,76-79,82,84,116-117
+packages/glass/src/scene-raster-worker.ts
+  s_9ef05da41aac86::t_da0da7622884f6 14,19,21
+packages/glass/src/scene-reflection.ts
+  s_26601fccf225ab::t_dcdcf78f9ac3da 139
+packages/glass/src/scene-webgl.ts
+  s_9ef05da41aac86::t_7bf84b551f817c 13
+packages/glass/src/scene-webgpu.ts
+  s_9ef05da41aac86::t_458150cacce404 8,17,37-42,44-55,94,188-195,225-239,254-265,267,319,330,336
+packages/glass/src/shared-core/batch.ts
+  s_9ef05da41aac86::t_6b8c6886d7e298 5-6
+packages/glass/src/shared-core/scene.ts
+  s_9ef05da41aac86::t_988372acda3d86 1-89
+packages/glass/src/shared-core/snapshot.ts
+  s_9ef05da41aac86::t_3eb435f33e8270 1
+packages/glass/src/vgpu-pass.ts
+  s_9ef05da41aac86::t_5aab3afc937d00 1-69
+packages/glass/src/vgpu-runtime.ts
+  s_9ef05da41aac86::t_1391cbd1ec5d0d 1-32
+packages/glass/test/shared-core.test.ts
+  s_9ef05da41aac86::t_5d7afaf85c3de2 61-62
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "0c11a81ab57dc2e8362703779c8b880f1e6ea52a",
+  "prompts": {},
+  "sessions": {
+    "s_26601fccf225ab": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2afe5-52f0-72b1-8f9e-f02745d5a60a",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "LioRael <leo@lenso.dev>"
+    },
+    "s_9ef05da41aac86": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c053-ae6a-7201-bc74-8b0e7d563bd8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "LioRael <leo@lenso.dev>"
+    }
+  }
+}
