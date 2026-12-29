@@ -104,12 +104,19 @@ export async function verify(page, url, filename) {
     });
   if (backend === "webgl")
     await page.addInitScript(() => Object.defineProperty(navigator, "gpu", { value: undefined }));
+  // Count module requests separately from GL calls by other effects, such
+  // as the foreground rim. Device loss should trigger the first GL scene load.
+  let glRequests = 0;
+  page.on("request", (request) => {
+    if (/\/scene-webgl-[^/]+\.js$/.test(new URL(request.url()).pathname)) glRequests++;
+  });
   await page.goto(url.split("?")[0]);
   const records = [];
   async function sample(label) {
     await page.waitForTimeout(650);
     records.push({
       label,
+      glRequests,
       ...(await page.evaluate(() => ({
         ...window.paintLog,
         ...window.workload.audit(),
@@ -154,6 +161,7 @@ export async function verify(page, url, filename) {
   await sample("remount");
   await sample("settled");
   if (backend === "webgpu") {
+    if (glRequests) throw Error("WebGL scene loaded before device loss");
     // Destroy a live device with all four lenses mounted. A cold fallback
     // does not exercise migration of existing subscriptions and textures.
     await page.evaluate(() => window.destroyGlassDevice());
@@ -167,6 +175,7 @@ export async function verify(page, url, filename) {
   await sample("end");
   // A healthy WebGL fallback otherwise makes a broken WebGPU renderer pass.
   if (backend) {
+    if (glRequests !== 1) throw Error("Expected a single WebGL scene request, got " + glRequests);
     for (const r of records) {
       if (r.issues.length) throw Error(JSON.stringify(r.issues));
       if (["released", "end"].includes(r.label)) {

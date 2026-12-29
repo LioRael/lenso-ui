@@ -523,11 +523,7 @@ for (const engine of [webkit, chromium]) {
       const c = document.querySelector('[data-testid="grid"] canvas[data-lenso-glass-optics]');
       return c?.getContext("2d").getImageData(60, 30, 1, 1).data[2] > 220;
     });
-    if (
-      (await cell.locator("canvas[data-glass-renderer]").getAttribute("data-glass-backend")) !==
-      "canvas2d"
-    )
-      assert.deepEqual(await page.evaluate(() => window.gridCopies), { local: 0, shared: 1 });
+    assert.deepEqual(await page.evaluate(() => window.gridCopies), { local: 0, shared: 1 });
     await cell.evaluate((el) => (el.style.left = "80px"));
     await surface.waitFor({ state: "detached" });
     await sharedCount(14);

@@ -8,9 +8,7 @@ import {
   scatterColor,
   scatterKernel,
   sceneFinish,
-  sceneBend,
-  liquidReflection,
-  transmissionSample,
+  sceneMaterial,
 } from "./scene-scatter.js";
 
 const base = `
@@ -97,41 +95,5 @@ fn softSample(point:vec2f,l:f32)->vec4f{
    edge=-f.z*p[5].x;
    normal=f.xy;
  }
- let x=saturate(-edge/max(p[2].x,0.001));
- ${sceneBend(true)}
- let center=halfSize+pos/p[2].w-normal*scatterShift;
- let spread=normal*pull*p[2].z;
- let level=max(0.0,p[3].x+p[3].y);
- var c:vec4f;
- if(p[3].z>0.5){
- let r=tap(center-spread,level);let g=tap(center-0.5*spread,level);let b=tap(center,level);
- c=vec4f(r.r,g.g,b.b,(r.a+g.a+b.a)/3);
- }else if(dot(spread,spread)<0.04){
- c=softSample(center,level);
- }
- else if(p[4].w>0.0 && length(spread)<=exp2(p[3].x)*0.125){
- let offset=spread*(7.0/9.0);
- let a=softSample(center+offset,level);
- let b=softSample(center,level);
- let d=softSample(center-offset,level);
- c=vec4f(a.r,(6.0*(a.g+d.g)+37.0*b.g)/49.0,d.b,(a.a+b.a+d.a)/3.0);
- }
- else{
- let wide=max(level,p[3].y+log2(max(length(spread)/3,1.0)));
- var sum=vec4f(0);
- for(var i=-3;i<=3;i++){
- let weights=max(vec3f(0),vec3f(3)-abs(vec3f(f32(i))-vec3f(3,0,-3)));
- sum+=softSample(center+spread*f32(i)/3,wide)*vec4f(weights/vec3f(6,9,6),1.0/7);
- }
- c=sum;
- }
- if(p[4].w>0.0){
- ${transmissionSample(true)}
- }
- let rgb=c.rgb/max(c.a,0.00001);
- var lit=calibratedTone(rgb,p[3].w,p[4].x,p[4].y);
- if(p[4].z>0.5){lit=desktopTone(rgb,p[4].x,p[4].y);}
- if(p[4].w>0.0){lit=finish(lit,max(0.0,-edge)/p[5].x,normal,p[4].y,1.0-p[4].x);}
- ${liquidReflection(true)}
- return vec4f(lit*c.a,c.a)*coverage;
+  ${sceneMaterial(true)}
 }`;

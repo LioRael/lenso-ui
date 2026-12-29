@@ -20,36 +20,70 @@ try {
       ["explicit", "webgl"],
       ["unavailable", "webgl"],
       ["rejected", "webgl"],
-      ["software", "canvas2d"],
+      ["native", "css"],
     ]) {
       const page = await browser.newPage({
         viewport: { width: 400, height: 320 },
         deviceScaleFactor: 1,
       });
       const errors = [];
+      // A GPU canvas cannot tell whether both renderer chunks were fetched.
+      const stages = new Set();
+      page.on("request", (request) => {
+        const match = /\/scene-(webgl|webgpu)-[^/]+\.js$/.exec(new URL(request.url()).pathname);
+        if (match) stages.add(match[1]);
+      });
       page.on("pageerror", (e) => errors.push(e.message));
       await page.addInitScript((mode) => {
         if (mode === "rejected" && navigator.gpu) GPU.prototype.requestAdapter = async () => null;
-        if (mode === "software" || mode === "unavailable")
+        if (mode === "native" || mode === "unavailable")
           Object.defineProperty(navigator, "gpu", { value: undefined });
-        if (mode === "software") {
+        if (mode === "native") {
           const get = HTMLCanvasElement.prototype.getContext;
           HTMLCanvasElement.prototype.getContext = function (kind, ...args) {
-            return kind === "webgl2" ? null : get.call(this, kind, ...args);
+            if (kind === "webgl2") {
+              window.blockedGL = true;
+              return null;
+            }
+            return get.call(this, kind, ...args);
           };
         }
       }, path);
       for (const name of ["large", "small", "large-dark", "small-dark"]) {
         await page.goto(server.base + "/?" + name + "&" + path);
-        const lens = page.locator("#glass canvas[data-glass-renderer]");
-        await lens.waitFor();
-        await page.waitForFunction(() => {
-          const c = document.querySelector("#glass canvas[data-glass-renderer]");
-          return c?.getContext("2d").getImageData(c.width >> 1, c.height >> 1, 1, 1).data[3] > 0;
-        });
-        const actual = await lens.getAttribute("data-glass-backend");
+        let actual;
+        if (path === "native") {
+          await page.waitForFunction(() => {
+            const root = document.querySelector("#glass");
+            return (
+              window.blockedGL && root && getComputedStyle(root).backdropFilter.includes("blur(")
+            );
+          });
+          await page.evaluate(
+            () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+          );
+          assert.equal(
+            await page.locator("#glass[data-copy], #glass canvas[data-glass-renderer]").count(),
+            0,
+          );
+          actual = "css";
+        } else {
+          await page.waitForFunction(() => {
+            const c = document.querySelector("#glass canvas[data-glass-renderer]");
+            return (
+              c && c.getContext("2d").getImageData(c.width >> 1, c.height >> 1, 1, 1).data[3] > 0
+            );
+          });
+          actual = await page
+            .locator("#glass canvas[data-glass-renderer]")
+            .getAttribute("data-glass-backend");
+        }
         if (expected) assert.equal(actual, expected, path + " " + name);
-        results.push({ path, name, actual });
+        if (actual === "webgpu") assert.deepEqual([...stages], ["webgpu"]);
+        if (["explicit", "unavailable", "native"].includes(path))
+          assert.deepEqual([...stages], ["webgl"]);
+        if (path === "rejected") assert.ok(stages.has("webgl"));
+        results.push({ path, name, actual, stages: [...stages] });
         await page.screenshot({ path: out + "/" + path + "-" + name + ".png" });
       }
       await page.close();

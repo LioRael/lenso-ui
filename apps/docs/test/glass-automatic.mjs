@@ -3,22 +3,18 @@
 import assert from "node:assert/strict";
 import { chromium, webkit } from "playwright";
 const base = process.env.DOCS_URL ?? "http://127.0.0.1:4310";
-// Disabling WebGL late in the run only exercises recovery. Also verify
-// initial discovery, compositing and SVG decoding without GPU acceleration.
-for (const [engine, software] of [
+// Exercise the complete scene workflow with and without a WebGPU adapter.
+// A separate fresh document below tests native paint without either backend.
+for (const [engine, forceWebGL] of [
   [chromium, false],
   [webkit, false],
   [chromium, true],
 ]) {
-  const browser = await engine.launch(
-    software
-      ? { args: ["--disable-gpu", "--disable-webgl", "--disable-accelerated-2d-canvas"] }
-      : { headless: process.env.HEADED !== "1" },
-  );
+  const browser = await engine.launch({ headless: process.env.HEADED !== "1" });
   try {
     const page = await browser.newPage();
     page.setDefaultTimeout(30000);
-    if (software)
+    if (forceWebGL)
       await page.addInitScript(() => Object.defineProperty(navigator, "gpu", { value: undefined }));
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
@@ -2961,12 +2957,12 @@ for (const [engine, software] of [
       section.style.overflow = "auto";
     });
     await color(0);
-    if (software)
+    if (forceWebGL)
       assert.equal(
         await root.evaluate(
           (el) => el.querySelector("canvas[data-glass-renderer]")?.dataset.glassBackend,
         ),
-        "canvas2d",
+        "webgl",
       );
     // Paint servers and local references need SVG layout. Verify both
     // sides of the clip and an inherited color change on the same SVG.
@@ -3217,7 +3213,7 @@ for (const [engine, software] of [
         };
       });
       first ??= result;
-      if (software) assert.equal(result.backend, "canvas2d");
+      if (forceWebGL) assert.equal(result.backend, "webgl");
       assert.equal(result.backend, first.backend);
       const error =
         result.row.reduce((sum, v, i) => sum + Math.abs(v - first.row[i]), 0) / result.row.length;
@@ -3436,7 +3432,8 @@ for (const [engine, software] of [
     }
     await page.setViewportSize(previousViewport);
     await page.evaluate(() => window.union.stop());
-    // A fresh document must reach software without either GPU backend.
+    // A stale data-copy attribute suppresses CSS even after the last GPU
+    // canvas disappears. Check the live material and keyboard activation.
     await page.addInitScript(() => {
       if (navigator.gpu) Object.defineProperty(navigator, "gpu", { value: undefined });
       const context = HTMLCanvasElement.prototype.getContext;
@@ -3455,37 +3452,39 @@ for (const [engine, software] of [
     await page.evaluate(async () => {
       const { mountAutomatic } = await import("/test/glass-scope-fixture.tsx");
       const host = document.createElement("div");
+      host.style.cssText = "position:fixed;inset:0;z-index:10000";
       document.body.prepend(host);
       window.endAuto = mountAutomatic(host);
     });
-    await page.waitForFunction(
-      () =>
+    await root.waitFor();
+    await page.waitForFunction(() => {
+      const lens = document.querySelector('[data-testid="lens"]');
+      const fusion = document.querySelector("[data-lenso-glass-fusion]");
+      return (
         window.blocked &&
-        document.querySelectorAll(
-          '[data-testid="background"] canvas[data-glass-backend="canvas2d"]',
-        ).length === 2,
-    );
-    await page.waitForFunction(
-      () =>
-        document.querySelector('[data-lenso-glass-fusion] canvas[data-glass-backend="canvas2d"]')
-          ?.width > 0,
-    );
-    await root.evaluate((n) => (n.style.background = "blue"));
-    await page.waitForFunction(() =>
-      [
-        ...document.querySelectorAll(
-          '[data-testid="background"] canvas[data-glass-backend="canvas2d"]',
-        ),
-      ].every(
-        (c) => c.getContext("2d").getImageData(c.width >> 1, c.height >> 1, 1, 1).data[2] > 200,
-      ),
+        lens &&
+        fusion &&
+        (getComputedStyle(lens).backdropFilter.includes("blur(") ||
+          lens.hasAttribute("data-material-paints"))
+      );
+    });
+    await root.evaluate((n) => {
+      n.style.background = "blue";
+      n.querySelector("button").addEventListener("click", () => (n.dataset.activated = "yes"));
+    });
+    await button.press("Enter");
+    assert.equal(await root.getAttribute("data-activated"), "yes");
+    assert.equal(await root.locator("canvas[data-glass-renderer], [data-copy]").count(), 0);
+    assert.equal(
+      await page.locator("[data-lenso-glass-fusion] canvas[data-glass-renderer]").count(),
+      0,
     );
     await page.evaluate(() => window.endAuto());
     assert.deepEqual(errors, []);
     console.log(
       engine.name(),
-      software ? "software only" : "default",
-      "automatic layers, scroll, SVG, media, recovery and software fusion passed",
+      forceWebGL ? "WebGL only" : "default",
+      "automatic layers, scroll, SVG, media, fusion and native fallback passed",
     );
   } finally {
     await browser.close();

@@ -1,4 +1,4 @@
-import { dualAxes, fusionGeometry, groupedGeometry } from "./fusion-geometry.js";
+import { dualAxes, groupedGeometry } from "./fusion-geometry.js";
 import type { FusionShape } from "./fusion.js";
 import type { readLens } from "./refraction.js";
 
@@ -8,7 +8,6 @@ export interface SceneFusion extends FusionSample {
   revision: number;
   shortSide: number;
   lens: NonNullable<ReturnType<typeof readLens>>;
-  sample: ReturnType<typeof fusionGeometry>;
 }
 
 export interface FusionSample {

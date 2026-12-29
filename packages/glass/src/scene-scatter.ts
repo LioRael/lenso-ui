@@ -95,7 +95,7 @@ export const peakTransmissionBend = 1.3;
 // The narrow transmitted image follows one normal displacement on both
 // straight and curved edges. Fit to phase shifts across a regular iOS
 // bevel, with zero slope and curvature at the undistorted face.
-export function sceneBend(wgsl: boolean) {
+function sceneBend(wgsl: boolean) {
   const scalar = wgsl ? "let" : "float";
   const p = wgsl ? "p" : "params";
   const size = wgsl ? "2.0*halfSize" : "size";
@@ -146,9 +146,8 @@ export function sceneBend(wgsl: boolean) {
 
 // The central sample and two opposing pairs keep the centroid on the refracted ray. A finer
 // mip with rotated offsets suppresses aliasing on high-contrast edges.
-export function transmissionSample(wgsl: boolean) {
+function transmissionSample(wgsl: boolean) {
   const vec = wgsl ? "vec2f" : "vec2";
-  const color = wgsl ? "c" : "shown";
   const rgb = wgsl ? "vec3f" : "vec3";
   const read = (at: string) =>
     wgsl
@@ -162,7 +161,7 @@ export function transmissionSample(wgsl: boolean) {
     // except at the exact center, where sign(0) can give a zero normal.
     ${wgsl ? "let" : vec} direction = ${wgsl ? "normal + transverse * (pos / halfSize)" : "out_ + transverse * (2.0*from / size)"};
     ${scalar} invLength = ${wgsl ? "inverseSqrt" : "inversesqrt"}(max(1.0,dot(direction,direction)));
-    ${wgsl ? "let" : vec} ray = ${wgsl ? "center" : "base"} - direction * (detailShift * invLength);
+    ${wgsl ? "let" : vec} ray = center - direction * (detailShift * invLength);
     // A narrower image contributes less energy at the bevel. Shrink
     // both the tap offsets and their mip footprint, leaving the face intact.
     ${scalar} detailWeight = ${p}[4].w * (1.0 - 0.2*shoulderBand) + (1.0-${p}[4].w)*liquid*snell*0.1;
@@ -179,15 +178,15 @@ export function transmissionSample(wgsl: boolean) {
     // The variance between the two lobes is w(1-w)(a-b)^2. Add it
     // for light, subtract it for ink. On opaque input this keeps each
     // channel between the two samples. Alpha stays linearly interpolated.
-    ${wgsl ? "let" : rgb} difference = detail.rgb - ${color}.rgb;
+    ${wgsl ? "let" : rgb} difference = detail.rgb - shown.rgb;
     ${scalar} gain = edgeResponse * smoothstep(0.98,1.0,detail.a) * (1.0-2.0*${p}[4].y);
     ${scalar} crossWeight = gain * detailWeight * (1.0-detailWeight);
-    ${color} = mix(${color}, detail, detailWeight) + ${wgsl ? "vec4f" : "vec4"}(crossWeight*difference*difference, 0.0);`;
+    shown = mix(shown, detail, detailWeight) + ${wgsl ? "vec4f" : "vec4"}(crossWeight*difference*difference, 0.0);`;
 }
 
 // Sample back toward the exterior within the existing bend footprint.
 // Reflect local colour and add opposed key and bounce arcs beneath the DOM rim.
-export function liquidReflection(wgsl: boolean) {
+function liquidReflection(wgsl: boolean) {
   const scalar = wgsl ? "let" : "float";
   const vec = wgsl ? "vec2f" : "vec2";
   const normal = wgsl ? "normal" : "out_";
@@ -206,4 +205,71 @@ export function liquidReflection(wgsl: boolean) {
       lit=mix(lit,env.rgb/max(env.a,0.00001),env.a*liquid*fresnel*snell);
       lit=lit+(1.0-lit)*glint;
     }`;
+}
+
+// Both backends supply the signed edge, outward normal and texture access.
+// Keep the material branches, spectral weights and tone order in one place.
+// WebGL also compiles a narrow variant for lenses known to need only three taps.
+export function sceneMaterial(wgsl: boolean) {
+  const p = wgsl ? "p" : "params";
+  const scalar = wgsl ? "let" : "float";
+  const normal = wgsl ? "normal" : "out_";
+  const v2 = wgsl ? "let" : "vec2";
+  const v4 = wgsl ? "let" : "vec4";
+  const rgb = wgsl ? "vec3f" : "vec3";
+  const rgba = wgsl ? "vec4f" : "vec4";
+  const sample = wgsl ? "softSample" : "media";
+  const raw = (point: string) =>
+    wgsl ? `tap(${point},level)` : `textureLod(under,(origin+sourcePoint(${point}))/span,level)`;
+  const general = (code: string) => (wgsl ? code : `\n#ifndef NARROW_SCATTER\n${code}\n#endif\n`);
+  const index = wgsl ? "f32(i)" : "float(i)";
+  return `
+  ${scalar} x = clamp(-edge / max(${p}[2].x, 0.001), 0.0, 1.0);
+  ${sceneBend(wgsl)}
+  ${v2} center = ${wgsl ? "halfSize + pos/p[2].w" : "size*0.5 + from/zoom"} - ${normal} * scatterShift;
+  ${v2} spread = ${normal} * pull * ${p}[2].z;
+  ${scalar} level = max(0.0, ${p}[3].x + ${p}[3].y);
+  ${wgsl ? "var shown:vec4f" : "vec4 shown"};
+  ${general(`if (${p}[3].z > 0.5) {
+    ${v4} r = ${raw("center-spread")};
+    ${v4} g = ${raw("center-0.5*spread")};
+    ${v4} b = ${raw("center")};
+    shown = ${rgba}(r.r,g.g,b.b,(r.a+g.a+b.a)/3.0);
+  } else`)}
+  if (dot(spread,spread) < 0.04) {
+    shown = ${sample}(center,level);
+  } else
+  ${general(`if (${p}[4].w > 0.0 && length(spread) <= exp2(${p}[3].x)*0.125)`)}
+  {
+    // Integrate at each channel's centroid, preserving the green second moment.
+    ${v2} offset = spread * (7.0/9.0);
+    ${v4} a = ${sample}(center+offset,level);
+    ${v4} b = ${sample}(center,level);
+    ${v4} d = ${sample}(center-offset,level);
+    shown = ${rgba}(a.r,(6.0*(a.g+d.g)+37.0*b.g)/49.0,d.b,(a.a+b.a+d.a)/3.0);
+  }
+  ${general(`else {
+    ${scalar} wide = max(level,${p}[3].y + log2(max(length(spread)/3.0,1.0)));
+    ${wgsl ? "var" : "vec4"} sum = ${rgba}(0.0);
+    for (${wgsl ? "var" : "int"} i=-3; i<=3; i++) {
+      ${wgsl ? "let" : "vec3"} weights = max(${rgb}(0.0),${rgb}(3.0)-abs(${rgb}(${index})-${rgb}(3.0,0.0,-3.0)));
+      sum += ${sample}(center+spread*${index}/3.0,wide)*${rgba}(weights/${rgb}(6.0,9.0,6.0),1.0/7.0);
+    }
+    shown = sum;
+  }`)}
+  if (${p}[4].w > 0.0) {
+    ${transmissionSample(wgsl)}
+  }
+  ${wgsl ? "let" : "vec3"} rgb = shown.rgb/max(shown.a,0.00001);
+  ${wgsl ? "var lit:vec3f" : "vec3 lit"};
+  if (${p}[4].z > 0.5) {
+    lit = desktopTone(rgb,${p}[4].x,${p}[4].y);
+  } else {
+    lit = calibratedTone(rgb,${p}[3].w,${p}[4].x,${p}[4].y);
+  }
+  if (${p}[4].w > 0.0) {
+    lit = finish(lit,max(0.0,-edge)/${p}[5].x,${normal},${p}[4].y,1.0-${p}[4].x);
+  }
+  ${liquidReflection(wgsl)}
+  ${wgsl ? "return" : "colour ="} ${rgba}(lit*shown.a,shown.a)*coverage;`;
 }

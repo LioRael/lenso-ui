@@ -103,16 +103,6 @@ const regularDark = [0.59, 45, 0.875] as const;
 const clearLight = [0.668, 73.3, 0.759] as const;
 const clearDark = [0.706, 26.7, 0.802] as const;
 
-export function desktopToneParameters(dark: boolean, clarity: number) {
-  const low = dark ? regularDark : regularLight;
-  const high = dark ? clearDark : clearLight;
-  return {
-    gain: mix(low[0], high[0], clarity),
-    bias: mix(low[1], high[1], clarity) / 255,
-    chroma: mix(low[2], high[2], clarity),
-  };
-}
-
 export function desktopToneShader(language: "glsl" | "wgsl") {
   const gl = language === "glsl";
   const vec = gl ? "vec3" : "vec3f";

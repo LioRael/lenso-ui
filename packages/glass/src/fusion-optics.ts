@@ -735,7 +735,6 @@ export function createFusionOptics(surface: HTMLElement, bend = true) {
               materialSize: contourShape?.materialSize ?? baseline.shape.materialSize,
             },
           },
-          sample,
         });
         if (!stopMarks) stopMarks = watchBackdropMarks(startBackdrop);
         else startBackdrop();

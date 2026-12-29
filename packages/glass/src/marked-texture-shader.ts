@@ -5,9 +5,7 @@ import {
   scatterColor,
   scatterKernel,
   sceneFinish,
-  sceneBend,
-  liquidReflection,
-  transmissionSample,
+  sceneMaterial,
 } from "./scene-scatter.js";
 import { fusionShader } from "./scene-fusion.js";
 import { toneShader, desktopToneShader } from "./material-tone.js";
@@ -105,10 +103,7 @@ ${sample === opaqueMedia || sample === sharedMedia ? "" : fusionShader}
 void main() {
   vec2 size=params[0].xy, origin=params[0].zw, span=params[1].xy;
   float radius=params[1].z,turn=params[1].w;
-  float depth=params[2].x,bend=params[2].y,split=params[2].z,zoom=params[2].w;
-  float soft=params[3].x,finest=params[3].y;
-  bool rim=params[3].z>0.5;
-  vec3 tone=vec3(params[3].w,params[4].xy);
+  float bend=params[2].y,zoom=params[2].w;
   vec2 point = st * size;
   if (padding > 0.0) point = clamp(st * (size + 2.0) - 1.0, vec2(0.5), size - 0.5);
   vec2 from = point - size * 0.5;
@@ -130,68 +125,7 @@ void main() {
     out_=f.xy;
   }`
   }
-  float x = clamp(-edge / max(depth, 0.001), 0.0, 1.0);
-  ${sceneBend(false)}
-  vec2 base = size * 0.5 + from / zoom - out_ * scatterShift;
-  vec2 spread = out_ * pull * split;
-  float level = max(0.0, finest + soft);
-  vec4 shown;
-#ifndef NARROW_SCATTER
-  if (rim) {
-    // The live DOM remains visible at the center. Sample each channel along
-    // the bevel as in Glisse's drawn lens, using the cached scene mip chain.
-    vec4 red = textureLod(under, (origin + sourcePoint(base - spread)) / span, level);
-    vec4 green = textureLod(under, (origin + sourcePoint(base - 0.5 * spread)) / span, level);
-    vec4 blue = textureLod(under, (origin + sourcePoint(base)) / span, level);
-    shown = vec4(red.r, green.g, blue.b, (red.a + green.a + blue.a) / 3.0);
-  } else
-#endif
-  if (dot(spread, spread) < 0.04) {
-    shown = media(base, level);
-  } else
-#ifndef NARROW_SCATTER
-  if (params[4].w > 0.0 && length(spread) <= exp2(soft) * 0.125)
-#endif
-  {
-    // Within the scattering footprint, integrate each channel at its
-    // weighted centroid. Preserve the green distribution's second moment.
-    vec2 offset = spread * (7.0 / 9.0);
-    vec4 a = media(base + offset, level);
-    vec4 b = media(base, level);
-    vec4 c = media(base - offset, level);
-    shown = vec4(a.r, (6.0*(a.g+c.g)+37.0*b.g)/49.0, c.b, (a.a+b.a+c.a)/3.0);
-  }
-#ifndef NARROW_SCATTER
-  else {
-    // Read as softly as the readings are apart, so the colours run into each other and don't band.
-    float wide = max(level, finest + log2(max(length(spread) / 3.0, 1.0)));
-    vec4 a = media(base + spread, wide);
-    vec4 b = media(base + spread * 0.6667, wide);
-    vec4 c = media(base + spread * 0.3333, wide);
-    vec4 d = media(base, wide);
-    vec4 e = media(base - spread * 0.3333, wide);
-    vec4 f = media(base - spread * 0.6667, wide);
-    vec4 g = media(base - spread, wide);
-    shown = vec4(
-      (a.r + b.r * 0.6667 + c.r * 0.3333) * 0.5,
-      (b.g * 0.3333 + c.g * 0.6667 + d.g + e.g * 0.6667 + f.g * 0.3333) / 3.0,
-      (e.b * 0.3333 + f.b * 0.6667 + g.b) * 0.5,
-      (a.a + b.a + c.a + d.a + e.a + f.a + g.a) / 7.0
-    );
-  }
-
-#endif
-  // Carry a single refracted image through the bevel. Dispersion changes
-  // the scattered light, never the visibility of the transmitted image.
-  if (params[4].w > 0.0) {
-    ${transmissionSample(false)}
-  }
-  vec3 rgb=shown.rgb/max(shown.a,0.00001);
-  vec3 lit=params[4].z>0.5 ? desktopTone(rgb,tone.y,tone.z) : calibratedTone(rgb,tone.x,tone.y,tone.z);
-  if (params[4].w > 0.0)
-    lit = finish(lit, max(0.0,-edge) / params[5].x, out_, tone.z, 1.0-tone.y);
-  ${liquidReflection(false)}
-  colour = vec4(lit * shown.a, shown.a) * coverage;
+  ${sceneMaterial(false)}
 }`;
 }
 

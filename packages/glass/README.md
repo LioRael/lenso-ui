@@ -406,9 +406,10 @@ This is a reconstruction of supported paint, so small differences in text,
 transparency, filtering and antialiasing are possible.
 
 Shared scenes use **vgpu on WebGPU** by default. The runtime loads the GPU
-module on demand and shares a device across sources. Adapter, pipeline or
-device failure falls back to WebGL 2. All stages share scene scheduling and
-lens parameters. The two GPU stages blend a convex superellipse profile with
+module on demand and shares a device across sources. It loads the WebGL 2
+scene module only on an explicit request or if WebGPU is absent, fails to
+initialize or loses its device. Both shaders use the same material generator
+for refraction, dispersion, transmission, tone and edge reflections. The two GPU stages blend a convex superellipse profile with
 the calibrated bevel. Snell refraction (index 1.5), Schlick reflection and a
 pair of directional highlights give larger lenses more pronounced edges.
 Small controls keep a stronger contribution from the original profile.
@@ -416,10 +417,12 @@ The profile adapts [vgpu-fluted-glass](https://github.com/antfu/vgpu-fluted-glas
 The package includes precomputed shader bindings. After changing WGSL bindings
 run `bun run generate:scene` in `packages/glass`.
 
-When WebGL
-is unavailable or loses its context, the software stage uses a reduced set of
-samples for diffusion, refraction, dispersion and tone. It can cost more CPU
-and produce different pixels. Fused surfaces sample the union of their
+If neither GPU stage can draw, the control keeps its native CSS material,
+including supported backdrop filters, tint and highlights. This path has no
+scene canvas or sampled refraction. Canvas 2D still handles source capture,
+masks and presentation of GPU output.
+
+Fused surfaces sample the union of their
 rounded shapes, including the bridge and grouped corners. WebGPU reads the geometry from a storage buffer.
 WebGL passes up to 16 members as uniforms and uses a floating-point
 texture for larger groups. Both GPU paths evaluate the same union, including
@@ -441,8 +444,6 @@ the visible member takes over even if the outline stays unchanged.
 Planes crossing the camera are clipped to the viewport before allocating
 the paint surface. If the center is behind the eye, a visible vertex anchors
 the projection. Inconsistent measured bounds can still prevent recovery.
-Canvas 2D uses the software distance field and
-shares the GPU's macOS material tone parameters.
 
 The local painter includes media padding, borders and the exposed background
 around letterboxed content. When a direct media source exceeds the texture
@@ -534,7 +535,8 @@ Experimental controls for owned scenes
 
 - `data-lenso-backend="webgl"` on a source skips WebGPU for compatibility.
   `"webgpu"` retains the default selection. Inspect `data-glass-backend` on
-  the output canvas to see the active stage (`webgpu`, `webgl` or `canvas2d`).
+  the output canvas to see the active stage (`webgpu` or `webgl`). Native
+  fallback leaves no scene canvas.
 - `--lenso-glass-platform: macos` selects a macOS tone and blur calibration
   for texture rendering. iOS is the default.
 - `data-lenso-layers="ordered"` on a canvas requires unique numeric
@@ -666,9 +668,10 @@ the same material is painted in place.
 
 ## Rendering architecture
 
-The selected production direction is TypeScript resource management, shared GPU
-shaders and a Canvas 2D stage for sampleable sources, DOM controls and native
-CSS/SVG paint for unsupported inputs.
+Glass uses TypeScript resource management, shared GPU shaders for sampleable
+sources, DOM controls and native CSS/SVG paint for unsupported inputs.
+The on-demand WebGL 2 scene module is separate from the dedicated WebGL
+composition API, foreground rim rendering and worker paths.
 `@lenso/glass` owns optics, resource lifetime and motion; UI SDK retains input,
 focus, keyboard and accessibility behavior. Material recipes remain versioned in
 `@lenso/tokens` and apply to every rendering path.

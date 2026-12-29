@@ -13,8 +13,6 @@ import { drawableChild } from "./scene-drawable.js";
 import { colorDamage } from "./scene-hover.js";
 import { sceneFusions } from "./scene-fusion.js";
 import { layerOwner, localLayers, parentFrames, invalidateLayers } from "./automatic-backdrop.js";
-import { softwareStage } from "./scene-software.js";
-import { webGLStage } from "./scene-webgl.js";
 import { alignCanvasPoll, hasCanvasPoll, watchFrames } from "./scene-frames.js";
 import {
   sceneDiffusion,
@@ -96,7 +94,6 @@ function queueTile(
   // shared-media and externally presented scenes on their own commit path.
   if (
     !("compose" in on) &&
-    on.backend !== "canvas2d" &&
     !scene.group &&
     !scene.active.size &&
     source.dataset["lensoLayers"] !== "ordered" &&
@@ -444,7 +441,6 @@ function upload(
       !media &&
       !plane &&
       !("compose" in on) &&
-      on.backend !== "canvas2d" &&
       source.dataset["lensoLayers"] !== "ordered";
     scene.deferredColor = undefined;
     const valid =
@@ -803,15 +799,23 @@ export function attachMarkedTexture(
   };
   function attach() {
     const doc = element.ownerDocument;
-    const software = () => attachStage(element, source, fallback, softwareStage(doc), automatic);
+    // Keep the compatibility stage and GLSL out of the default WebGPU graph.
+    // The lens may unmount or change source while this chunk is in flight.
     const gl = () => {
-      let gpu: Stage | undefined;
-      try {
-        gpu = webGLStage(doc);
-      } catch {
-        return software();
-      }
-      return attachStage(element, source, software, gpu, automatic);
+      let cancelled = false;
+      let detach: (() => void) | undefined;
+      void import("./scene-webgl.js")
+        .then(({ webGLStage }) => {
+          if (!cancelled)
+            detach = attachStage(element, source, fallback, webGLStage(doc), automatic);
+        })
+        .catch(() => {
+          if (!cancelled) detach = fallback();
+        });
+      return () => {
+        cancelled = true;
+        detach?.();
+      };
     };
     if (source.dataset["lensoBackend"] === "webgl" || !navigator.gpu) return gl();
     let disposed = false;
@@ -1105,7 +1109,7 @@ function attachStage(
       prepared = undefined;
       const style = reads.style(element);
       const fusion = sceneFusions.get(element);
-      if (fusion && fusion.rects.length / 4 > on.maximum && on.backend !== "canvas2d") return fail;
+      if (fusion && fusion.rects.length / 4 > on.maximum) return fail;
       const geo = fusion?.lens ?? readLens(element, style, reads.size(element));
       const lens = automatic && !media ? cardPlane(element, reads) : undefined;
       if (lens === null) return hide;
@@ -1332,7 +1336,6 @@ function attachStage(
             (!retryPrefetchAt || performance.now() >= retryPrefetchAt) &&
             automatic &&
             !plane &&
-            on.backend !== "canvas2d" &&
             crop.height < extent &&
             box.height >= extent &&
             extent * native <= on.maximum &&

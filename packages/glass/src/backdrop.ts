@@ -585,7 +585,7 @@ export function attachBackdropTexture(
 ) {
   let disposed = false;
   let release: (() => void) | undefined;
-  // The stage selects a shader or software backend for all subscribers.
+  // The stage tries WebGPU and WebGL before returning to native paint.
   // Never recreate a full-resolution canvas or decoder for each lens.
 
   // An explicit GPU scene ships its lens renderer with the producer. A

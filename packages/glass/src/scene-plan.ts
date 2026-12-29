@@ -266,7 +266,7 @@ export interface Presentation {
   copy(canvas: HTMLCanvasElement): void;
 }
 export interface Stage {
-  backend: "webgl" | "webgpu" | "canvas2d";
+  backend: "webgl" | "webgpu";
   maximum: number;
   failed: Set<() => void>;
   allocate(): SceneTexture | undefined;

@@ -188,7 +188,7 @@ Run instrumentation separately from timed comparisons. This checks all four
 outputs, including fusion, and logs WebGPU queue submissions, external copies,
 uploaded pixels and six-vertex lens draws independently of mip generation.
 The WebGPU run also destroys the live device and checks that all four outputs
-recover on WebGL 2. The WebGL run hides WebGPU before loading the same bundle.
+load the WebGL 2 module on demand and recover. The WebGL run hides WebGPU before loading the same bundle.
 
 ```sh
 HEADED=1 VERIFY=1 GLASS_BACKEND=webgpu node bench/glass/run.mjs mobile-chromium "$OUT/gpu" 1 "$B"
@@ -201,7 +201,9 @@ Use the same fixture on each revision. Capture a static gradient, grid and
 lettering under small and large surfaces in both color schemes. Set
 `GLASS_BACKEND` to the expected default for that build. Separate navigations
 check a WebGL source override, unavailable WebGPU, adapter rejection and
-software rendering. Compare matching PNGs with `pixels.mjs`.
+native CSS paint with both GPU stages blocked. The test records requested
+scene modules in `backends.json` and checks that the WebGPU path skips the
+WebGL 2 scene module. Compare matching PNGs with `pixels.mjs`.
 
 ```sh
 node bench/glass/build.mjs "$OUT/optics-site" optics

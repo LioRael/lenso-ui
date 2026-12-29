@@ -5,7 +5,7 @@ import { aroundOrigin, layerMatrix, screenAxes } from "./scene-transform.js";
 import type { BackdropReads } from "./backdrop-scheduler.js";
 import type { DepthStack } from "./scene-depth.js";
 // The four corners of a flat CSS box share a projective map. Retain the
-// homogeneous divisor until sampling, including on the Canvas 2D backend.
+// homogeneous divisor until sampling in either GPU shader.
 function plane(m: DOMMatrixReadOnly) {
   return new DOMMatrixReadOnly([
     m.m11,
