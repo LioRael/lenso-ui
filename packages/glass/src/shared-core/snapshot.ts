@@ -1,4 +1,4 @@
-import { createCoreBatch } from "./batch.js";
+import { createCoreBatch } from "./scene.js";
 import type { CoreOptics } from "../core-optics.js";
 import type { BackdropSnapshot } from "../backdrop-snapshot.js";
 import type { GlassBackdropScene } from "../backdrop-perimeter.js";

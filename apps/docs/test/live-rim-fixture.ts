@@ -1,5 +1,9 @@
 export { createLiveRim } from "../../../packages/glass/src/live-rim.js";
-export { paintLiveRim, releaseLiveRim } from "../../../packages/glass/src/live-rim-gpu.js";
+export {
+  prepareLiveRim,
+  paintLiveRim,
+  releaseLiveRim,
+} from "../../../packages/glass/src/live-rim-gpu.js";
 export {
   foregroundRimPixels,
   foregroundRimTiles,

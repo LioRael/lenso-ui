@@ -19,6 +19,8 @@ for (const engine of [webkit, chromium]) {
       deviceScaleFactor: 2,
     });
     page.setDefaultTimeout(15000);
+    // This fixture exercises WebGL framebuffer and context-loss contracts.
+    await page.addInitScript(() => Object.defineProperty(navigator, "gpu", { value: undefined }));
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
     await page.goto(base + "/en/glass-lab", { waitUntil: "domcontentloaded" });

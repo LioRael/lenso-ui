@@ -84,13 +84,13 @@ vec3 rimField(vec2 p,int count,highp uint indices){
 export interface RimLayout {
   width: number;
   height: number;
-  /** The contour has reached its resting pose and no longer needs a dedicated WebGL layer. */
+  /** The contour has reached its resting pose and no longer needs a dedicated GPU layer. */
   settled?: boolean;
   /** Optional peak in CSS pixels. Only affects scratch space, never the viewport. */
   reserve?: { width: number; height: number };
 }
 
-function capacity(pixels: number, resting: number, peak?: number) {
+export function capacity(pixels: number, resting: number, peak?: number) {
   const required = Math.max(pixels, (resting + 2) * 2);
   // A known trajectory needs little padding. Keep coarse growth for unknown
   // motion and for poses outside the estimate (resize or reversal).
@@ -112,7 +112,48 @@ let groupRenderer: typeof renderer;
 let axisRenderer: typeof renderer;
 const groupOwners = new Set<object>();
 const owners = new Set<object>();
+type WebRim = Awaited<ReturnType<typeof import("./live-rim-webgpu.js").createRim>>;
+let web: WebRim | undefined;
+let pending: Promise<void> | undefined;
+let idle: ReturnType<typeof setTimeout> | undefined;
+function retire() {
+  if (owners.size || groupOwners.size || !web || idle) return;
+  idle = setTimeout(() => {
+    idle = undefined;
+    if (!owners.size && !groupOwners.size) {
+      web?.dispose();
+      web = undefined;
+    }
+  }, 1500);
+}
+function warm() {
+  if (web || pending) return pending;
+  return (pending = import("./live-rim-webgpu.js")
+    .then((m) => m.createRim())
+    .then((next) => {
+      web = next;
+      void next.lost.then(() => {
+        if (web === next) {
+          web = undefined;
+          next.dispose();
+        }
+      });
+      retire();
+    })
+    .catch(() => {
+      /* Native contour remains available during device recovery. */
+    })
+    .finally(() => {
+      pending = undefined;
+    }));
+}
+// Only the latest geometry should repaint once the asynchronous pipeline is ready.
+export function pendingGroupRim() {
+  return pending?.then(() => Boolean(web));
+}
+
 function createRenderer(group = false, axis = false, secondary = false) {
+  if (navigator.gpu) return;
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 1;
   const gl = canvas.getContext("webgl2", {
@@ -315,6 +356,7 @@ function prepareRenderer(
 // Link once while the pointer is approaching a menu. Don't allocate a
 // panel-sized buffer or claim an owner until there is a real contour.
 export function prepareLiveRim() {
+  if (navigator.gpu) return warm();
   if (renderer !== undefined) return;
   try {
     renderer = createRenderer();
@@ -332,6 +374,12 @@ export function paintLiveRim(
   owner?: object,
   present = false,
 ) {
+  if (navigator.gpu) {
+    warm();
+    const tile = web?.paint(width, height, radius, shape, layout);
+    if (tile && owner) owners.add(owner);
+    return tile;
+  }
   if (renderer === undefined) renderer = createRenderer() ?? null;
   if (owner && (mounted === owner || (present && renderer?.ios && !mounted && !owners.size))) {
     const frame = renderer?.paint(width, height, radius, shape, layout, undefined, undefined, true);
@@ -345,6 +393,11 @@ export function paintLiveRim(
 }
 
 export function releaseLiveRim(owner: object) {
+  if (navigator.gpu) {
+    if (owners.delete(owner) && !owners.size && !groupOwners.size) web?.release();
+    retire();
+    return;
+  }
   if (mounted === owner) {
     mounted = undefined;
     renderer?.release();
@@ -428,7 +481,11 @@ export function paintGroupRim(
   if (shape.materialRim === "classic") return false;
   try {
     let current;
-    if (simpleGroup(geometry)) {
+    if (navigator.gpu) {
+      warm();
+      current = web;
+      if (!current) return false;
+    } else if (simpleGroup(geometry)) {
       if (axisRenderer === undefined) axisRenderer = createRenderer(true, true) ?? null;
       current = axisRenderer;
     }
@@ -438,7 +495,8 @@ export function paintGroupRim(
     }
     const w = Math.ceil((width + 48) * 2),
       h = Math.ceil((height + 48) * 2);
-    const axis = current && current === axisRenderer;
+    const axis =
+      current && (current === axisRenderer || (current === web && simpleGroup(geometry)));
     const angle = shape.lightAngle,
       shine = shape.lightIntensity ?? 0.25;
     const clarity = shape.materialProfile === "clear" ? 1 : (shape.materialClarity ?? 0);
@@ -523,6 +581,8 @@ export function releaseGroupRim(edge: HTMLCanvasElement) {
   frames.delete(edge);
   edge.removeEventListener("contextlost", onRimLoss);
   if (groupOwners.delete(edge) && !groupOwners.size) {
+    if (!owners.size) web?.release();
+    retire();
     groupRenderer?.release();
     axisRenderer?.release();
   }

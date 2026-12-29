@@ -1,3 +1,5 @@
+import { texture as allocateTexture, type Texture } from "vgpu";
+import { runtime } from "./vgpu-runtime.js";
 // WebKit filter adaptation. SPDX-License-Identifier: LGPL-2.0-or-later.
 // See THIRD_PARTY_NOTICES.md for source provenance.
 import { toneShader, type MaterialTone } from "./material-tone.js";
@@ -217,6 +219,7 @@ function parseOptics(filter: SVGFilterElement): Optics | undefined {
 }
 
 export async function createOpticsBatch(device: GPUDevice, optics: Optics, shape: CaptureShape) {
+  const gpu = await runtime(device);
   const { dpr, width, height, margin, count } = shape;
   const columns = Math.min(10, count),
     rows = Math.ceil(count / columns);
@@ -234,7 +237,7 @@ export async function createOpticsBatch(device: GPUDevice, optics: Optics, shape
   const bytes =
     (sourceWidth * sourceHeight * sourceLayers + tileWidth * columns * tileHeight * rows * 5) * 4;
   if (bytes > 128 * 1024 * 1024) throw new Error("Shared glass batch exceeds its resource budget");
-  const textures: GPUTexture[] = [];
+  const textures: Texture[] = [];
   const buffers: GPUBuffer[] = [];
   let primary: Awaited<ReturnType<typeof createPrimaryBlur>> | undefined;
   const dispose = () => {
@@ -243,17 +246,23 @@ export async function createOpticsBatch(device: GPUDevice, optics: Optics, shape
     for (const buffer of buffers) buffer.destroy();
   };
   const texture = (w: number, h: number, extra = 0, format: GPUTextureFormat = "rgba8unorm") => {
-    const value = device.createTexture({
+    const value = allocateTexture(gpu, {
+      kind: "2d",
       size: [w, h],
       format,
-      usage:
-        GPUTextureUsage.TEXTURE_BINDING |
-        GPUTextureUsage.COPY_DST |
-        GPUTextureUsage.RENDER_ATTACHMENT |
-        extra,
+      usage: [
+        "texture_binding",
+        "copy_dst",
+        "render_attachment",
+        ...(extra === GPUTextureUsage.STORAGE_BINDING
+          ? ["storage_binding" as const]
+          : extra === GPUTextureUsage.COPY_SRC
+            ? ["copy_src" as const]
+            : []),
+      ],
     });
     textures.push(value);
-    return value;
+    return value.gpu;
   };
   try {
     const source = texture(sourceWidth, sourceHeight, GPUTextureUsage.STORAGE_BINDING);

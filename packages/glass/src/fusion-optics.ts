@@ -1,5 +1,10 @@
 import { outlineURL, fusionPath } from "./fusion-geometry.js";
-import { invalidateGroupRim, paintGroupRim, releaseGroupRim } from "./live-rim-gpu.js";
+import {
+  invalidateGroupRim,
+  paintGroupRim,
+  pendingGroupRim,
+  releaseGroupRim,
+} from "./live-rim-gpu.js";
 import { fusionSample, sceneFusions } from "./scene-fusion.js";
 import { setFused, layerOwner, watchAutomaticBackdrop } from "./automatic-backdrop.js";
 import {
@@ -781,12 +786,21 @@ export function createFusionOptics(surface: HTMLElement, bend = true) {
           contourRenderer.cancel();
           contourPainted = true;
           paintedOutline = outline;
-          if (surface.dataset["lensoFusionContourCompute"] !== "webgl")
-            surface.dataset["lensoFusionContourCompute"] = "webgl";
+          const engine = navigator.gpu ? "webgpu" : "webgl";
+          if (surface.dataset["lensoFusionContourCompute"] !== engine)
+            surface.dataset["lensoFusionContourCompute"] = engine;
           return;
         }
         invalidateGroupRim(edge);
-        if (asyncContour && shape && contourPainted && paintedOutline === outline) {
+        // Running the synchronous field sampler while the pipeline compiles can
+        // block the first few frames of a drag. Resume only the latest request.
+        const warming = asyncContour && shape && pendingGroupRim();
+        if (asyncContour && shape && (warming || (contourPainted && paintedOutline === outline))) {
+          if (warming) {
+            void warming.then((ready) => {
+              if (ready && !stopped && latest === plane && ticket === rimTicket) paintRim?.();
+            });
+          }
           surface.setAttribute("data-lenso-fusion-contour-compute", contourRenderer.backend);
           contourRenderer.request({ width, height, shapes, spacing, grouped, shape }, (image) => {
             if (stopped || latest !== plane || ticket !== rimTicket) return;

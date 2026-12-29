@@ -5,7 +5,7 @@ import { renderPipeline } from "./gpu-pipeline.js";
 import {
   draw,
   frame,
-  initFromDevice,
+  type Target,
   sampler,
   storage,
   surface,
@@ -14,6 +14,7 @@ import {
   type StorageBuffer,
   type Gpu,
 } from "vgpu";
+import { runtime } from "./vgpu-runtime.js";
 import { scrollCompositor } from "./scene-plane-webgpu.js";
 import { shader, mip } from "./scene-wgsl.js";
 import { reflection } from "./scene-reflection.js";
@@ -33,17 +34,25 @@ function createSlot(gpu: Gpu, length: number): Slot {
   return { data, buffer: storage(gpu, data.byteLength, "read") };
 }
 
-async function makeStage(device: GPUDevice, doc: Document): Promise<Stage> {
-  const gpu = await initFromDevice(device);
-  try {
-    return await createStage(gpu, doc);
-  } catch (error) {
-    gpu.dispose();
-    throw error;
-  }
+export interface ProducerTexture extends SceneTexture {
+  paint(
+    width: number,
+    height: number,
+    draw: (encoder: GPUCommandEncoder, view: GPUTextureView) => void,
+  ): Texture;
 }
-
-async function createStage(gpu: Gpu, doc: Document): Promise<Stage> {
+export interface VgpuStage extends Stage {
+  gpu: Gpu;
+  allocate(): ProducerTexture;
+  draw(
+    tiles: Tile[],
+    width: number,
+    height: number,
+    presentation?: import("./scene-plan.js").Presentation,
+    atlas?: Target,
+  ): void;
+}
+async function createStage(gpu: Gpu, doc: Document): Promise<VgpuStage> {
   const device = gpu.gpu;
   const canvas = doc.createElement("canvas");
   const output = surface(gpu, canvas, {
@@ -77,12 +86,12 @@ async function createStage(gpu: Gpu, doc: Document): Promise<Stage> {
   gpu.onError(() => queueMicrotask(invalidate));
   void gpu.lost.then(() => {
     invalidate();
-    gpu.dispose();
   });
   const textures = new WeakMap<SceneTexture, Texture>();
   const slots: Slot[] = [];
   let lastDrawable: GPUTexture | undefined;
   return {
+    gpu,
     backend: "webgpu",
     maximum: device.limits.maxTextureDimension2D,
     failed,
@@ -176,7 +185,14 @@ async function createStage(gpu: Gpu, doc: Document): Promise<Stage> {
         }
         return false;
       }
-      const resource: SceneTexture = {
+      const resource: ProducerTexture = {
+        paint(width, height, draw) {
+          ensure(width, height);
+          const encoder = device.createCommandEncoder();
+          draw(encoder, texture!.createView({ baseMipLevel: 0, mipLevelCount: 1 }));
+          mips(encoder, 0, 0, width, height);
+          return texture!;
+        },
         composite(request) {
           const { width, height } = request.scroll.canvas;
           const allocated = ensure(width, height);
@@ -206,8 +222,21 @@ async function createStage(gpu: Gpu, doc: Document): Promise<Stage> {
           update(input, x, y, input.width, input.height);
         },
         upload(input, width, height) {
-          ensure(width, height);
-          update(input, 0, 0, width, height);
+          const initial = ensure(width, height);
+          try {
+            update(input, 0, 0, width, height);
+          } catch (error) {
+            // A canvas producer may choose its context after the lenses mount.
+            // WebKit rejects this first import. Its unpainted pixels match the
+            // new texture's zero initialization. A later frame must upload.
+            if (
+              !initial ||
+              !(input instanceof HTMLCanvasElement) ||
+              !(error instanceof DOMException) ||
+              error.name !== "OperationError"
+            )
+              throw error;
+          }
           return true;
         },
         dispose() {
@@ -222,18 +251,20 @@ async function createStage(gpu: Gpu, doc: Document): Promise<Stage> {
       };
       return resource;
     },
-    draw(tiles, width, height, presentation) {
-      if (canvas.width !== width || canvas.height !== height) output.resize([width, height]);
-      // WebKit caches the first snapshot of a drawable. A dependent layer
-      // or a second scroll update before presentation needs a fresh one.
-      // Avoid reconfiguring the canvas in the usual one-strip frame.
-      const drawable = output.context.getCurrentTexture();
-      if (drawable === lastDrawable) {
-        canvas.width = width;
-        lastDrawable = output.context.getCurrentTexture();
-      } else lastDrawable = drawable;
+    draw(tiles, width, height, presentation, atlas) {
+      if (!atlas) {
+        if (canvas.width !== width || canvas.height !== height) output.resize([width, height]);
+        // WebKit caches the first snapshot of a drawable. A dependent layer
+        // or a second scroll update before presentation needs a fresh one.
+        // Avoid reconfiguring the canvas in the usual one-strip frame.
+        const drawable = output.context.getCurrentTexture();
+        if (drawable === lastDrawable) {
+          canvas.width = width;
+          lastDrawable = output.context.getCurrentTexture();
+        } else lastDrawable = drawable;
+      }
       frame(gpu, (f) =>
-        f.pass(output, (pass) => {
+        f.pass(atlas ?? output, (pass) => {
           let x = 0;
           for (const [i, tile] of tiles.entries()) {
             const { params, values } = tile;
@@ -285,6 +316,7 @@ async function createStage(gpu: Gpu, doc: Document): Promise<Stage> {
           }
         }),
       );
+      if (atlas) return;
       if (presentation) return presentation.copy(canvas);
       let x = 0;
       for (const tile of tiles) {
@@ -295,13 +327,13 @@ async function createStage(gpu: Gpu, doc: Document): Promise<Stage> {
   };
 }
 
-const stages = new WeakMap<GPUDevice, Promise<Stage>>();
+const stages = new WeakMap<GPUDevice, Promise<VgpuStage>>();
 export function acquireWebGPU(doc: Document) {
   const lease = retainSceneDevice();
   const stage = lease.device.then((device) => {
     let pending = stages.get(device);
     if (!pending) {
-      pending = makeStage(device, doc);
+      pending = runtime(device).then((gpu) => createStage(gpu, doc));
       stages.set(device, pending);
     }
     return pending;

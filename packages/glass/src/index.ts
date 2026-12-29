@@ -18,3 +18,12 @@ export { prepareGlassBackdrop, type GlassBackdropScene } from "./backdrop-perime
 export { bindScrollBars } from "./scroll-bars.js";
 
 export { createGlassScene, type GlassScene, type GlassSceneOptions } from "./glass-scene.js";
+
+/** WebGPU producer and direct lens composition share the scene device and queue. */
+export async function createVgpuScene(
+  canvas: HTMLCanvasElement,
+  foreground: HTMLElement,
+  signal?: AbortSignal,
+) {
+  return (await import("./scene-direct.js")).openScene(canvas, foreground, signal);
+}

@@ -40,6 +40,7 @@
     "test:glass-defaults": "node test/glass-defaults.mjs",
     "test:glass-menu-performance": "node test/glass-menu-performance.mjs",
     "test:glass-composition": "node test/glass-composition.mjs",
+    "test:glass-vgpu": "node test/glass-vgpu.mjs",
     "test:glass-scenes": "node test/glass-scenes.mjs && node test/glass-automatic.mjs",
     "test:glass-refraction-scope": "node test/glass-refraction-scope.mjs",
     "test:glass-lens": "node test/glass-lens-lab.mjs",

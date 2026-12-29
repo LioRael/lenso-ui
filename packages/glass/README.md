@@ -62,11 +62,11 @@ the packaged root `fusion-worker.js` entry referenced by the shared runtime's
 standard `new Worker(new URL(..., import.meta.url))` expression. No component
 prop or application setup changes are required with the supported Vite pipeline.
 
-Worker WebGL 2 prepares displacement at the same optical density. It shares
+A vgpu compute pass in the worker prepares displacement at the same optical density. It shares
 the scene renderer's geometry for grouped transitions, asymmetric and elliptical
 corners, and groups larger than 16 members. Pixels near quantization boundaries are recalculated with
 the original double-precision sampler before lossless PNG encoding. Unsupported
-materials, oversized textures, unavailable WebGL and lost contexts retain the CPU
+materials, oversized textures, unavailable WebGPU and lost devices retain the CPU
 field path. Detached transient filter graphs are reused within an eight-graph,
 4 MiB budget, after their previous owner releases them. Generated optical SVG
 resources do not invalidate unrelated backdrop consumers.
@@ -406,9 +406,12 @@ This is a reconstruction of supported paint, so small differences in text,
 transparency, filtering and antialiasing are possible.
 
 Shared scenes use **vgpu on WebGPU** by default. The runtime loads the GPU
-module on demand and shares a device across sources. It loads the WebGL 2
-scene module only on an explicit request or if WebGPU is absent, fails to
-initialize or loses its device. Both shaders use the same material generator
+module on demand and shares a device across scene sources. The page and its
+workers use vgpu for GPU composition, snapshots, live rims, raster passes
+and fusion fields. Each worker acquires its own device. Only environments
+without `navigator.gpu` can select WebGL 2. If adapter acquisition fails,
+shared lenses keep native CSS. If a live scene loses its device, the runtime
+tries WebGPU once more before returning to native paint. Both shaders use the same material generator
 for refraction, dispersion, transmission, tone and edge reflections. The two GPU stages blend a convex superellipse profile with
 the calibrated bevel. Snell refraction (index 1.5), Schlick reflection and a
 pair of directional highlights give larger lenses more pronounced edges.
@@ -533,8 +536,8 @@ selection, labels, snapshots and fusion have separate compositing requirements.
 
 Experimental controls for owned scenes
 
-- `data-lenso-backend="webgl"` on a source skips WebGPU for compatibility.
-  `"webgpu"` retains the default selection. Inspect `data-glass-backend` on
+- A `data-lenso-backend="webgl"` hint cannot override WebGPU availability.
+  Inspect `data-glass-backend` on
   the output canvas to see the active stage (`webgpu` or `webgl`). Native
   fallback leaves no scene canvas.
 - `--lenso-glass-platform: macos` selects a macOS tone and blur calibration
@@ -561,27 +564,29 @@ Linear Burn inner shadow; a flat interior is not the acceptance criterion.
 The Web optical model approximates those effects and does not reproduce Figma's
 closed GLASS shader pixel for pixel.
 
-### Direct WebGL composition
+### Direct composition
 
-Use `createGlassScene` when the application draws the entire opaque background
-and can dedicate a WebGL 2 canvas to Glass. Create the scene before mounting
-controls. Place the transparent foreground immediately after the canvas under
-the same parent, with the controls as its direct children.
-
-The scene loads its texture renderer with the background so a menu can open
-before the trigger has painted its first lens. Keep the scene import inside
-the route that uses it. Ordinary glass controls still load the renderer on demand.
+Use `createVgpuScene` when the application paints the entire opaque background.
+Size a dedicated canvas to the CSS size times devicePixelRatio. Place the
+transparent foreground immediately after it under the same parent, with
+the controls as direct children. Await setup before mounting the controls.
 
 ```ts
-import { createGlassScene } from "@lenso/glass";
+import { createVgpuScene } from "@lenso/glass";
 
-// Size the backing store to the CSS size times devicePixelRatio first.
-const scene = createGlassScene(canvas, foreground);
+const scene = await createVgpuScene(canvas, foreground);
 function repaint() {
   return (
-    scene?.render((gl) => {
-      gl.clearColor(0.1, 0.25, 0.6, 1);
-      gl.clear(gl.COLOR_BUFFER_BIT);
+    scene?.render((encoder, view) => {
+      const pass = encoder.beginRenderPass({
+        colorAttachments: [{
+          view,
+          loadOp: "clear",
+          storeOp: "store",
+          clearValue: [0.1, 0.25, 0.6, 1],
+        }],
+      });
+      pass.end();
     }) ?? false
   );
 }
@@ -589,26 +594,25 @@ repaint();
 // On teardown, unmount the controls and call scene?.dispose().
 ```
 
-- The synchronous callback receives the context and the currently bound
-  framebuffer. Draw a complete opaque frame with row zero at the **top**.
-  Bind your own programs, textures and state each time. Do not retain the
-  target, modify Glass resources, or render into the default framebuffer.
-  A successful return accepts a frame for composition. Callback exceptions
-  propagate to the caller.
-- Optionally supply `scene.render(paint, paintScreen)`. When no visible lens
-  needs a texture, Glass can call `paintScreen(gl)` instead, with the default
-  framebuffer bound and row zero at the **bottom**. Draw the same opaque
-  image, flipping the vertical axis as needed. This skips the full-frame
-  blit during native backdrop animation. If a lens appears before the next
-  paint, Glass captures the preserved frame once for sampling.
+- Create pipelines on `scene.device` for an `rgba8unorm` texture. Record one
+  complete opaque frame synchronously, with row zero at the top. Glass
+  submits the encoder and builds the mip chain. Do not retain the view or
+  finish the encoder. Pass an optional AbortSignal as the third argument to
+  cancel pending setup. Retain an independent background if setup returns
+  undefined or render returns false. Recreate the scene after device loss.
+- In environments without `navigator.gpu`, the synchronous `createGlassScene`
+  compatibility API accepts WebGL 2 drawing callbacks. It returns undefined
+  when WebGPU is exposed. Port existing GL producers to `createVgpuScene`
+  to keep direct composition there. The GL callback receives the context and
+  bound framebuffer with row zero at the top. Its optional second callback,
+  `paintScreen(gl)`, paints the default framebuffer with row zero at the bottom.
 - Keep the source pixel-aligned and untransformed with no interleaved paint,
   including pseudo-elements. Keep ancestors free of transforms and effects.
   The application guarantees this paint order. Text, icons, shadows and
   interactions remain in the DOM. Overlapping controls return to individual
   outputs until separated. Mixed content, clipping or unsupported geometry
-  can also require local outputs. When the optical atlas or the 32 instance
-  slots fill up, Glass reuses them for the next batch in the same frame.
-  Only the first batch paints the background.
+  can also require local outputs. WebGPU uses a single instanced composite
+  pass and switches to local outputs if the atlas exceeds its budget.
 - Inside an owned scene the Menu trigger and anchored main panel use the
   live texture on WebKit and Chromium. Opening and closing keep the same
   optical subscription. A panel can share presentation when its trigger
@@ -621,14 +625,14 @@ repaint();
   glass, rim and text together during asynchronous and elastic scrolling.
   Rotation, interleaved paint and partial opacity also retain local presentation.
   Outside a sampleable scene, the browser can still supply native material.
-- Wide Regular scattering can reuse neighboring samples in a half-resolution
+- In the WebGL compatibility path, wide Regular scattering can reuse neighboring samples in a half-resolution
   RGBA16F atlas. Each tile stores the broad color and edge response, with
   a border for dispersion. Transmission, refraction, highlights and final
   coverage still run at the original lens resolution. Unsupported contexts,
   pending shader links, narrow kernels and tiles that do not fit use the
   full-resolution shader. No pixels are reused across producer frames.
-- Optical resolution follows the ordinary lens limit. The default
-  `coverage: "auto"` caches rounded path coverage by physical size and radius
+- Optical resolution follows the ordinary lens limit. WebGPU uses analytic
+  antialiasing. The WebGL default `coverage: "auto"` caches rounded path coverage by physical size and radius
   on iOS and uses analytic antialiasing elsewhere. Explicit `"path"` and
   `"analytic"` select the strategy. Shapes that do not fit the bounded mask
   texture use analytic coverage.
@@ -670,8 +674,7 @@ the same material is painted in place.
 
 Glass uses TypeScript resource management, shared GPU shaders for sampleable
 sources, DOM controls and native CSS/SVG paint for unsupported inputs.
-The on-demand WebGL 2 scene module is separate from the dedicated WebGL
-composition API, foreground rim rendering and worker paths.
+The WebGL 2 compatibility scene loads on demand only without WebGPU.
 `@lenso/glass` owns optics, resource lifetime and motion; UI SDK retains input,
 focus, keyboard and accessibility behavior. Material recipes remain versioned in
 `@lenso/tokens` and apply to every rendering path.
@@ -755,12 +758,12 @@ this package or its dependents requires a separately authorized release.
 ## Specialized optical core for marked backgrounds
 
 Supported iOS/iPadOS 27 Small and Medium rounded rectangles now select the shared
-TypeScript + WebGL2 optical core automatically. Existing `attachGlass`, React refs
+optical core automatically. WebGPU uses the shared vgpu scene shader. Existing `attachGlass`, React refs
 and UI component props are unchanged; consumers do not choose a backend. The
 existing DOM rim, highlights, foreground and interactions remain owned by their
 components. The runtime uses its existing background scheduler, capture atlas,
 visibility handling and dirty regions to feed the core. The comparison harness
-uses the same kernel from `renderer`, rather than retaining another shader copy.
+uses the compatibility kernel from `renderer`.
 
 This specialized fast path requires default tint and optical settings, uniform circular
 corners, DPR 1 or 2, unscaled axis-aligned geometry (allowing layout rounding), and self-contained opaque CSS
@@ -769,13 +772,9 @@ Custom tints/optical parameters, fusion outlines, other profiles, transparent or
 arbitrary DOM backgrounds, content lenses and unsupported capture remain on the
 general rendering paths described above, including shared backdrop scenes.
 
-The core initializes lazily, with TypeScript managing GPU resources and the
-retained shared GLSL shaders performing the optical work. The default import
-graph has no Wasm dependency. Applications need no Wasm URL, asset loader,
-WebAssembly compilation permission or Rust installation. Missing WebGL2, allocation failures and context loss
-retain/restore the existing complete copy. A lost group does not enter an
-unbounded retry loop; remounting can initialize a new group. The fallback keeps
-functionality and can have the original renderer's performance limitations.
+The core initializes lazily. Only the compatibility driver uses GLSL.
+The default import graph has no Wasm dependency. Allocation failures and
+device loss can return the controls to general rendering.
 
 The Rust/Wasm driver remains a comparison consumer of the same shaders. Its
 binary has an enforced 48 KiB raw / 20 KiB gzip budget; debug names and producer

@@ -1,6 +1,8 @@
 // WebKit filter adaptation. SPDX-License-Identifier: LGPL-2.0-or-later.
 // See THIRD_PARTY_NOTICES.md for source provenance.
 // Integer box convolutions preserve WebKit's blur kernel and rounding.
+import { texture } from "vgpu";
+import { runtime } from "./vgpu-runtime.js";
 import { computePipeline } from "./gpu-pipeline.js";
 
 export async function createPrimaryBlur(
@@ -30,11 +32,13 @@ export async function createPrimaryBlur(
     height = kernel > 15 ? 4 : 8,
     paddedWidth = width + 2 * radius,
     paddedHeight = height + 2 * radius;
+  const gpu = await runtime(device);
   const textures = Array.from({ length: 2 }, () =>
-    device.createTexture({
+    texture(gpu, {
+      kind: "2d",
       size: [imageWidth, imageHeight],
       format: "rgba8uint",
-      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.STORAGE_BINDING,
+      usage: ["texture_binding", "storage_binding"],
     }),
   );
   const regionBuffer = device.createBuffer({
@@ -134,11 +138,13 @@ async function createSeparableBlur(
   kernel: number,
 ) {
   const radius = (kernel - 1) / 2;
+  const gpu = await runtime(device);
   const textures = ["rgba8uint", "rgba8uint", "rg32uint"].map((format) =>
-    device.createTexture({
+    texture(gpu, {
+      kind: "2d",
       size: [imageWidth, imageHeight],
       format: format as GPUTextureFormat,
-      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.STORAGE_BINDING,
+      usage: ["texture_binding", "storage_binding"],
     }),
   );
   const sums = textures[2]!;

@@ -17,9 +17,9 @@ try {
     const results = [];
     for (const [path, expected] of [
       ["default", process.env.GLASS_BACKEND],
-      ["explicit", "webgl"],
+      ["explicit", process.env.GLASS_BACKEND],
       ["unavailable", "webgl"],
-      ["rejected", "webgl"],
+      ["rejected", "css"],
       ["native", "css"],
     ]) {
       const page = await browser.newPage({
@@ -35,7 +35,11 @@ try {
       });
       page.on("pageerror", (e) => errors.push(e.message));
       await page.addInitScript((mode) => {
-        if (mode === "rejected" && navigator.gpu) GPU.prototype.requestAdapter = async () => null;
+        if (mode === "rejected" && navigator.gpu)
+          GPU.prototype.requestAdapter = async () => {
+            window.rejected = true;
+            return null;
+          };
         if (mode === "native" || mode === "unavailable")
           Object.defineProperty(navigator, "gpu", { value: undefined });
         if (mode === "native") {
@@ -52,11 +56,13 @@ try {
       for (const name of ["large", "small", "large-dark", "small-dark"]) {
         await page.goto(server.base + "/?" + name + "&" + path);
         let actual;
-        if (path === "native") {
+        if (expected === "css") {
           await page.waitForFunction(() => {
             const root = document.querySelector("#glass");
             return (
-              window.blockedGL && root && getComputedStyle(root).backdropFilter.includes("blur(")
+              (window.blockedGL || window.rejected) &&
+              root &&
+              getComputedStyle(root).backdropFilter.includes("blur(")
             );
           });
           await page.evaluate(
@@ -80,10 +86,12 @@ try {
         }
         if (expected) assert.equal(actual, expected, path + " " + name);
         if (actual === "webgpu") assert.deepEqual([...stages], ["webgpu"]);
-        if (["explicit", "unavailable", "native"].includes(path))
-          assert.deepEqual([...stages], ["webgl"]);
-        if (path === "rejected") assert.ok(stages.has("webgl"));
+        if (["unavailable", "native"].includes(path)) assert.deepEqual([...stages], ["webgl"]);
+        if (path === "rejected") assert.deepEqual([...stages], ["webgpu"]);
         results.push({ path, name, actual, stages: [...stages] });
+        // A populated texture can precede the CSS material handoff.
+        // Match the settled appearance across fast and slow first paints.
+        await page.waitForTimeout(650);
         await page.screenshot({ path: out + "/" + path + "-" + name + ".png" });
       }
       await page.close();

@@ -5,6 +5,7 @@ export async function verify(page, url, filename) {
     const log = (window.paintLog = {
       sent: 0,
       gl: {},
+      glContexts: 0,
       webgpu: { draws: 0, pixels: 0, copies: 0, submissions: 0 },
       answers: {},
       workers: 0,
@@ -12,6 +13,14 @@ export async function verify(page, url, filename) {
       used: 0,
       closed: 0,
     });
+    for (const cls of [window.HTMLCanvasElement, window.OffscreenCanvas]) {
+      if (!cls) continue;
+      const get = cls.prototype.getContext;
+      cls.prototype.getContext = function (kind, ...args) {
+        if (kind === "webgl2" || kind === "webgl") log.glContexts++;
+        return get.call(this, kind, ...args);
+      };
+    }
     // Count the actual six-vertex lens draws separately from mipmap passes.
     const queue = window.GPUQueue?.prototype;
     if (queue) {
@@ -98,14 +107,14 @@ export async function verify(page, url, filename) {
       const request = GPUAdapter.prototype.requestDevice;
       GPUAdapter.prototype.requestDevice = async function (...args) {
         const device = await request.apply(this, args);
+        window.devices = (window.devices ?? 0) + 1;
         window.destroyGlassDevice = () => device.destroy();
         return device;
       };
     });
   if (backend === "webgl")
     await page.addInitScript(() => Object.defineProperty(navigator, "gpu", { value: undefined }));
-  // Count module requests separately from GL calls by other effects, such
-  // as the foreground rim. Device loss should trigger the first GL scene load.
+  // Both initial load and recovery must respect the selected graphics API.
   let glRequests = 0;
   page.on("request", (request) => {
     if (/\/scene-webgl-[^/]+\.js$/.test(new URL(request.url()).pathname)) glRequests++;
@@ -164,18 +173,28 @@ export async function verify(page, url, filename) {
     if (glRequests) throw Error("WebGL scene loaded before device loss");
     // Destroy a live device with all four lenses mounted. A cold fallback
     // does not exercise migration of existing subscriptions and textures.
-    await page.evaluate(() => window.destroyGlassDevice());
+    await page.evaluate(() => {
+      window.previousDevices = window.devices;
+      window.destroyGlassDevice();
+    });
     await page.waitForFunction(() => {
       const { tiles } = window.workload.audit();
-      return tiles.length === 4 && tiles.every(([actual]) => actual === "webgl");
+      return (
+        window.devices > window.previousDevices &&
+        tiles.length === 4 &&
+        tiles.every(([actual]) => actual === "webgpu")
+      );
     });
     await sample("device-loss");
+    if (await page.evaluate(() => window.paintLog.glContexts))
+      throw Error("WebGL requested during WebGPU lifecycle");
   }
   await page.evaluate(() => window.workload.unmount());
   await sample("end");
   // A healthy WebGL fallback otherwise makes a broken WebGPU renderer pass.
   if (backend) {
-    if (glRequests !== 1) throw Error("Expected a single WebGL scene request, got " + glRequests);
+    if (glRequests !== Number(backend === "webgl"))
+      throw Error("Unexpected WebGL scene request count " + glRequests);
     for (const r of records) {
       if (r.issues.length) throw Error(JSON.stringify(r.issues));
       if (["released", "end"].includes(r.label)) {
@@ -183,7 +202,10 @@ export async function verify(page, url, filename) {
         continue;
       }
       if (r.label === "remount") continue;
-      const expected = r.label === "device-loss" ? "webgl" : backend;
+      // A ready lens can hide an idle contour that blocks the next drag.
+      if (r.label === "cold" && r.fusion[0]?.["data-lenso-fusion-contour-compute"] !== backend)
+        throw Error("Fusion contour did not finish warming on " + backend);
+      const expected = backend;
       if (r.fused !== 10 || r.tiles.length !== 4 || r.tiles.some(([actual]) => actual !== expected))
         throw Error(
           "Expected four " + expected + " outputs at " + r.label + ": " + JSON.stringify(r.tiles),

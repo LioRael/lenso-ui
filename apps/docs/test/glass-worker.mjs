@@ -11,12 +11,12 @@ export async function verifyFusionWorker(page) {
     const url = new URL("/assets/" + entry, location.href).href;
     const load = (software) => {
       const src = `
+        if (${software}) Object.defineProperty(navigator,"gpu",{value:undefined});
         const get = OffscreenCanvas.prototype.getContext;
-        if (${software}) {
-          OffscreenCanvas.prototype.getContext = function(kind, ...args) {
-            return kind === "webgl2" ? null : get.call(this, kind, ...args);
-          };
-        }
+        OffscreenCanvas.prototype.getContext = function(kind,...args){
+          if(kind==="webgl2")postMessage({error:"Unexpected WebGL fusion context"});
+          return get.call(this,kind,...args);
+        };
         importScripts(${JSON.stringify(url)});
       `;
       const blob = URL.createObjectURL(new Blob([src], { type: "text/javascript" }));
@@ -112,4 +112,5 @@ export async function verifyFusionWorker(page) {
     }
   }, entry);
   console.log("Fusion worker", result, "accelerated comparisons");
+  return result;
 }

@@ -278,7 +278,9 @@ export function GlassSceneLab({ cn, menu }: { cn: boolean; menu: boolean }) {
     const art = canvas.current,
       front = root.current;
     if (!art || !front || fallback) return;
-    let renderer: ReturnType<typeof startBackground>;
+    const controller = new AbortController();
+    let renderer: Awaited<ReturnType<typeof startBackground>>;
+    let starting = false;
     let frame = 0,
       seconds = 0,
       previous = 0,
@@ -292,7 +294,7 @@ export function GlassSceneLab({ cn, menu }: { cn: boolean; menu: boolean }) {
       if (previous && current.playing) seconds += Math.min(now - previous, 80) / 1000;
       previous = now;
       if (!renderer.draw(seconds, current.mode, photo)) {
-        if (!art.getContext("webgl2")?.isContextLost()) setFallback(true);
+        setFallback(true);
         return;
       }
       if (!current.playing) return;
@@ -327,10 +329,29 @@ export function GlassSceneLab({ cn, menu }: { cn: boolean; menu: boolean }) {
       const height = Math.round(600 * ratio);
       if (art.width !== width) art.width = width;
       if (art.height !== height) art.height = height;
-      renderer ??= startBackground(art, front);
-      setWidth(w);
-      if (!renderer) setFallback(true);
-      else refresh();
+      if (renderer) {
+        setWidth(w);
+        refresh();
+        return;
+      }
+      if (starting) return;
+      starting = true;
+      const fail = () => {
+        if (!controller.signal.aborted) {
+          setWidth(front.clientWidth);
+          setFallback(true);
+        }
+      };
+      void startBackground(art, front, controller.signal, fail).then((next) => {
+        if (controller.signal.aborted) {
+          next?.dispose();
+          return;
+        }
+        if (!next) return fail();
+        renderer = next;
+        setWidth(front.clientWidth);
+        refresh();
+      }, fail);
     };
     const lost = () => {
       cancelAnimationFrame(frame);
@@ -342,6 +363,7 @@ export function GlassSceneLab({ cn, menu }: { cn: boolean; menu: boolean }) {
     window.addEventListener("resize", resize);
     return () => {
       cancelAnimationFrame(frame);
+      controller.abort();
       photo.onload = null;
       art.removeEventListener("webglcontextlost", lost);
       art.removeEventListener("webglcontextrestored", resize);

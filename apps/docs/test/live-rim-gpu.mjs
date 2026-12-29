@@ -16,6 +16,7 @@ for (const [name, type] of [
     await page.goto(`${base}/test/live-rim.html`, { waitUntil: "domcontentloaded" });
     const result = await page.evaluate(async () => {
       const {
+        prepareLiveRim,
         foregroundRimPixels,
         paintLiveRim,
         releaseLiveRim,
@@ -40,6 +41,7 @@ for (const [name, type] of [
       // Pixel-only tests miss premature release while another popup still draws.
       const firstOwner = {},
         secondOwner = {};
+      await prepareLiveRim();
       const layout = { width: 250, height: 600 };
       paintLiveRim(44, 44, 22, shape, layout, firstOwner);
       const held = paintLiveRim(250, 600, 34, shape, layout, secondOwner);
@@ -113,7 +115,7 @@ for (const [name, type] of [
             return property.get.call(this);
           },
           set(value) {
-            allocations++;
+            if (property.get.call(this) !== value) allocations++;
             property.set.call(this, value);
           },
         });
@@ -141,7 +143,7 @@ for (const [name, type] of [
       return { checks, costs, retained, released, idle, animatedAllocations };
     });
     await writeFile(`${out}/${name}.json`, JSON.stringify(result, null, 2));
-    assert.ok(!result.unavailable, `${name}: WebGL rim path unavailable`);
+    assert.ok(!result.unavailable, `${name}: GPU rim path unavailable`);
     assert.ok(result.retained[0] >= 504 && result.retained[1] >= 1204);
     assert.deepEqual(result.released, [1, 1]);
     assert.deepEqual(result.idle, [1, 1]);
@@ -165,7 +167,9 @@ for (const [name, type] of [
         "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1",
       isMobile: true,
     });
+    // The directly mounted canvas and WEBGL_lose_context are compatibility-only.
     await touch.addInitScript(() => {
+      Object.defineProperty(navigator, "gpu", { value: undefined });
       const get = HTMLCanvasElement.prototype.getContext;
       const candidates = (window.rimCandidates = new Set());
       HTMLCanvasElement.prototype.getContext = function (kind, ...options) {

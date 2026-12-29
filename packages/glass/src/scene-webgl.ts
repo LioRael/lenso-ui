@@ -10,6 +10,7 @@ const stages = new WeakMap<Document, Stage>();
 // A group mounting together should only probe a blocked GPU once.
 const unavailable = new WeakSet<Document>();
 export function webGLStage(doc: Document): Stage | undefined {
+  if (navigator.gpu) return;
   const current = stages.get(doc);
   if (current) return current;
   if (unavailable.has(doc)) return;

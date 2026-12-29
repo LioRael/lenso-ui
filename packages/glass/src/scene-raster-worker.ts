@@ -11,14 +11,14 @@ function raster({ width, height, scale, left, top, paint }: RasterRequest) {
   if (!paintBoxCommand(ctx as unknown as CanvasRenderingContext2D, box, paint)) return;
   return canvas.transferToImageBitmap();
 }
-self.onmessage = ({ data }: MessageEvent<RasterRequest & { id: number }>) => {
+self.onmessage = async ({ data }: MessageEvent<RasterRequest & { id: number }>) => {
   const reply: RasterReply = { id: data.id };
   try {
     let native: ImageBitmap | undefined;
     try {
-      native = primitive(data);
+      native = await primitive(data);
     } catch {
-      /* WebGL initialization or drawing rejected. */
+      /* WebGPU initialization or drawing rejected. */
     }
     const bitmap = native ?? raster(data);
     if (bitmap) {

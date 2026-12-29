@@ -1,8 +1,9 @@
-import { GlassRenderer } from "./webgl.js";
 import type { CoreOptics } from "../core-optics.js";
 import type { CaptureShape } from "../gpu-capture.js";
 
 export async function createCoreBatch(shape: CaptureShape, optics: CoreOptics, lost: () => void) {
+  if (navigator.gpu) throw Error("WebGL compatibility batch requires a WebGPU-free environment");
+  const { GlassRenderer } = await import("./webgl.js");
   const { width, height, margin, dpr, count } = shape;
   const columns = Math.min(10, count),
     rows = Math.ceil(count / columns);

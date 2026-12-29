@@ -96,7 +96,7 @@ class Group {
   again = false;
   private reusable = true;
   private frame = 0;
-  private core?: Awaited<ReturnType<typeof import("./shared-core/batch.js").createCoreBatch>>;
+  private core?: Awaited<ReturnType<typeof import("./shared-core/scene.js").createCoreBatch>>;
   private device?: GPUDevice;
   private backend?: Awaited<ReturnType<typeof createOpticsBatch>>;
   private atlas?: ReturnType<typeof createBackdropAtlas>;
@@ -113,7 +113,7 @@ class Group {
     try {
       let padding = 0;
       if (state.core) {
-        const { createCoreBatch } = await import("./shared-core/batch.js");
+        const { createCoreBatch } = await import("./shared-core/scene.js");
         if (this.disposed) return;
         const core = await createCoreBatch(shape, state.core, () =>
           this.fail(new Error("Shared core context lost")),

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createServer } from "vite";
 import { chromium, webkit } from "playwright";
 
-// Structural gate: the fused light contour must be produced off the main thread
+// Structural gate: the fused light contour must be produced on the GPU or in a worker
 // and committed without losing the previous frame. Host timings are reported,
 // never asserted, because they vary with the runner.
 const server = process.env.DOCS_URL
@@ -80,7 +80,12 @@ try {
           const edge = root.querySelector("[data-lenso-glass-outline]");
           const members = [...root.querySelectorAll("button")];
           const put = CanvasRenderingContext2D.prototype.putImageData;
+          const draw = CanvasRenderingContext2D.prototype.drawImage;
           let commits = 0;
+          CanvasRenderingContext2D.prototype.drawImage = function (...args) {
+            if (this.canvas === edge) commits++;
+            return draw.apply(this, args);
+          };
           CanvasRenderingContext2D.prototype.putImageData = function (...args) {
             if (this.canvas === edge) {
               commits++;
@@ -103,6 +108,7 @@ try {
             });
             return { commits };
           } finally {
+            CanvasRenderingContext2D.prototype.drawImage = draw;
             CanvasRenderingContext2D.prototype.putImageData = put;
             for (const member of members) {
               member.style.width = "88px";
@@ -200,7 +206,10 @@ try {
           };
         });
         assert.deepEqual(result.failures, [], `${name}/${count}: ${JSON.stringify(result)}`);
-        assert.equal(result.compute, "worker", `${name}/${count}: main-thread contour`);
+        assert.ok(
+          ["webgpu", "webgl", "worker"].includes(result.compute),
+          `${name}/${count}: main-thread contour`,
+        );
         assert.deepEqual(errors, [], `${name}/${count}: ${JSON.stringify(errors)}`);
         console.log(
           `${name}/${count}: size=${result.size.join("x")} painted=${result.painted} ` +

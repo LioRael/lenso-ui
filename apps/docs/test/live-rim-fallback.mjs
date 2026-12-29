@@ -13,6 +13,8 @@ for (const [engine, type] of [
   try {
     for (const failure of ["unavailable", "lost"]) {
       const page = await browser.newPage();
+      // This fixture exercises WebGL framebuffer and context-loss contracts.
+      await page.addInitScript(() => Object.defineProperty(navigator, "gpu", { value: undefined }));
       const errors = [];
       page.on("pageerror", (error) => errors.push(error.message));
       if (failure === "unavailable")

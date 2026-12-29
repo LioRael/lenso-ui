@@ -549,6 +549,7 @@ export function createGlassScene(
   options: GlassSceneOptions = {},
 ): GlassScene | undefined {
   if (
+    navigator.gpu ||
     owners.has(canvas) ||
     canvas.ownerDocument !== foreground.ownerDocument ||
     canvas.dataset["lensoLayers"] === "ordered" ||

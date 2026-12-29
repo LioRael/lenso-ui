@@ -817,31 +817,40 @@ export function attachMarkedTexture(
         detach?.();
       };
     };
-    if (source.dataset["lensoBackend"] === "webgl" || !navigator.gpu) return gl();
-    let disposed = false;
-    let release: (() => void) | undefined;
-    let detach: (() => void) | undefined;
-    const retry = () => {
-      release?.();
-      release = undefined;
-      return gl();
-    };
-    void import("./scene-webgpu.js")
-      .then(async ({ acquireWebGPU }) => {
-        if (disposed) return;
-        const lease = acquireWebGPU(doc);
-        release = lease.release;
-        const stage = await lease.stage;
-        if (!disposed) detach = attachStage(element, source, retry, stage, automatic);
-      })
-      .catch(() => {
-        if (!disposed) detach = retry();
-      });
-    return () => {
-      disposed = true;
-      detach?.();
-      release?.();
-    };
+    if (!navigator.gpu) return gl();
+    // A lost device must not start another graphics API in this document.
+    // Reacquire once on a fresh device, then retain the native material.
+    function web(attempt: number): () => void {
+      let disposed = false;
+      let release: (() => void) | undefined;
+      let detach: (() => void) | undefined;
+      const retry = () => {
+        release?.();
+        release = undefined;
+        return attempt === 0 ? web(1) : fallback();
+      };
+      void import("./scene-webgpu.js")
+        .then(async ({ acquireWebGPU }) => {
+          if (disposed) return;
+          const lease = acquireWebGPU(doc);
+          release = lease.release;
+          const stage = await lease.stage;
+          if (!disposed) detach = attachStage(element, source, retry, stage, automatic);
+        })
+        .catch(() => {
+          if (!disposed) {
+            release?.();
+            release = undefined;
+            detach = fallback();
+          }
+        });
+      return () => {
+        disposed = true;
+        detach?.();
+        release?.();
+      };
+    }
+    return web(0);
   }
 }
 function attachStage(
@@ -1452,7 +1461,15 @@ function attachStage(
           });
         }
         if (!ok) return !media && (automatic || full) ? hide : fail;
-      } catch {
+      } catch (error) {
+        // A producer can mount before its first context exists. WebKit rejects
+        // that canvas until its first paint. Keep the frame subscription alive.
+        if (
+          source instanceof HTMLCanvasElement &&
+          error instanceof DOMException &&
+          error.name === "OperationError"
+        )
+          return hide;
         return fail;
       }
       if (

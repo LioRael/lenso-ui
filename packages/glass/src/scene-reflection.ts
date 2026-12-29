@@ -136,6 +136,6 @@ export const reflection = {
       },
     ],
   },
-  sourceChecksum: "fnv1a64-utf16le-v1:98ee0e502e2b5110",
+  sourceChecksum: "fnv1a64-utf16le-v1:208b2178a2a7ef48",
   producer: "@vgpu/wgsl/prepare-v2",
 } as const;

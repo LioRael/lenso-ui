@@ -188,7 +188,7 @@ Run instrumentation separately from timed comparisons. This checks all four
 outputs, including fusion, and logs WebGPU queue submissions, external copies,
 uploaded pixels and six-vertex lens draws independently of mip generation.
 The WebGPU run also destroys the live device and checks that all four outputs
-load the WebGL 2 module on demand and recover. The WebGL run hides WebGPU before loading the same bundle.
+recover on a new WebGPU device without loading the WebGL 2 module. The WebGL run hides WebGPU before loading the same bundle.
 
 ```sh
 HEADED=1 VERIFY=1 GLASS_BACKEND=webgpu node bench/glass/run.mjs mobile-chromium "$OUT/gpu" 1 "$B"
@@ -200,7 +200,7 @@ HEADED=1 VERIFY=1 GLASS_BACKEND=webgl node bench/glass/run.mjs mobile-chromium "
 Use the same fixture on each revision. Capture a static gradient, grid and
 lettering under small and large surfaces in both color schemes. Set
 `GLASS_BACKEND` to the expected default for that build. Separate navigations
-check a WebGL source override, unavailable WebGPU, adapter rejection and
+check that a WebGL hint cannot override WebGPU, unavailable WebGPU, adapter rejection and
 native CSS paint with both GPU stages blocked. The test records requested
 scene modules in `backends.json` and checks that the WebGPU path skips the
 WebGL 2 scene module. Compare matching PNGs with `pixels.mjs`.
@@ -210,3 +210,13 @@ node bench/glass/build.mjs "$OUT/optics-site" optics
 GLASS_BACKEND=webgpu node bench/glass/optics.mjs "$OUT/optics-site" "$OUT/optics"
 node bench/glass/pixels.mjs "$OUT/optics/default-large.png" "$OUT/optics/explicit-large.png"
 ```
+
+### Chromium context audit
+
+Run `HEADED=1 node test/glass-vgpu.mjs` from `apps/docs` after building the
+documentation site. Repeat with `CHANNEL=chrome` for installed Chrome.
+The test instruments HTML and offscreen canvas requests in the page and
+workers before application code runs. It checks ordinary lenses, fusion
+fields, direct composition, overlap and nested menus. Any WebGL request
+fails the run, including requests that return no context. Keep this
+instrumentation separate from latency measurements.

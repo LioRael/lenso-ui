@@ -58,8 +58,8 @@ test("generated shader strings match the retained GLSL sources", async () => {
   expect(shaders).toEqual(sources);
 });
 
-// Keep Wasm initialization and its payload out of the default Web rendering graph.
-test("default Web driver has no Wasm dependency and stays within its transfer budget", async () => {
+// Keep Wasm initialization and its payload out of the compatibility rendering graph.
+test("WebGL compatibility driver has no Wasm dependency and stays within its transfer budget", async () => {
   const build = await Bun.build({
     entrypoints: [new URL("../src/shared-core/batch.ts", import.meta.url).pathname],
     target: "browser",

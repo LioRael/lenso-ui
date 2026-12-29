@@ -1,5 +1,8 @@
 // Same five rows as fusionSample. Storage avoids a uniform-array limit for large groups.
-export const fusionWGSL = `
+export const fusionWGSL = fusionFieldWGSL(false);
+export function fusionFieldWGSL(repair: boolean) {
+  return `
+${repair ? "var<private> uncertainArc:bool;" : ""}
 fn arcField(pt: vec2f, h: vec2f, rx: vec4f, ry: vec4f) -> vec3f {
   let sides=h-abs(pt);
   var result=select(vec3f(0,sign(pt.y),sides.y),vec3f(sign(pt.x),0,sides.x),sides.x<sides.y);
@@ -7,6 +10,7 @@ fn arcField(pt: vec2f, h: vec2f, rx: vec4f, ry: vec4f) -> vec3f {
     let dir=vec2f(select(1.,-1.,i==0||i==3),select(1.,-1.,i<2));
     let r=vec2f(rx[i],ry[i]);
     let q=dir*pt-h+r;
+    ${repair ? "if(abs(min(q.x,q.y))<=p[2].y){uncertainArc=true;}" : ""}
     if(any(q<vec2f(0))||all(q==vec2f(0))){continue;}
     if(min(r.x,r.y)<=0.){
       if(-length(q)<result.z){result=vec3f(dir*normalize(q),-length(q));}
@@ -82,3 +86,4 @@ fn unionField(pt:vec2f)->vec3f {
   if(p[9].w<1.){v=mix(field(pt,count),v,p[9].w);}
   return vec3f(v.xy/max(length(v.xy),.00001),v.z);
 }`;
+}
