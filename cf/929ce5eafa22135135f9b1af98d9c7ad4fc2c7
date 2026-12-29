@@ -1,0 +1,49 @@
+.changeset/shared-glass-scenes.md
+  s_9ef05da41aac86::t_c4da9981eb4539 5
+apps/docs/bench/glass/README.md
+  s_9ef05da41aac86::t_804d819971072d 191,204-206
+apps/docs/bench/glass/optics.mjs
+  s_9ef05da41aac86::t_1d4e2ff2071f68 23,30-35,39,41,44-48,54-80,82-86
+apps/docs/bench/glass/verify.mjs
+  s_9ef05da41aac86::t_45e2b5e046484e 107-112,119,164,178
+apps/docs/test/glass-automatic.mjs
+  s_9ef05da41aac86::t_6ab22a6b68cb5e 6-8,13,17,2960,2965,3216,3435-3436,3455,3459-3463,3465-3480,3486-3487
+apps/docs/test/glass-scenes.mjs
+  s_9ef05da41aac86::t_ed1df76df4d50f 526
+packages/glass/README.md
+  s_9ef05da41aac86::t_8573cac324b711 409-412,420-425,538-539,671-674
+packages/glass/src/backdrop.ts
+  s_9ef05da41aac86::t_05a80fc5e7caa3 588
+packages/glass/src/marked-texture-shader.ts
+  s_9ef05da41aac86::t_bb2f75551c040a 8,106,128
+packages/glass/src/marked-texture.ts
+  s_9ef05da41aac86::t_633760d7ca3c08 802-803,805-818,1112
+packages/glass/src/scene-fusion.ts
+  s_9ef05da41aac86::t_3e0b864db6e4a2 1
+packages/glass/src/scene-plan.ts
+  s_9ef05da41aac86::t_d6bf182af1baf0 269
+packages/glass/src/scene-projection.ts
+  s_9ef05da41aac86::t_4af76a30a3ccb4 8
+packages/glass/src/scene-reflection.ts
+  s_9ef05da41aac86::t_f53363ffeb8f18 139
+packages/glass/src/scene-scatter.ts
+  s_9ef05da41aac86::t_b1d7cf96ffeef8 98,149,164,181,184,189,209-275
+packages/glass/src/scene-wgsl.ts
+  s_9ef05da41aac86::t_ee74a9fc77b50d 11,98
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "cf929ce5eafa22135135f9b1af98d9c7ad4fc2c7",
+  "prompts": {},
+  "sessions": {
+    "s_9ef05da41aac86": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c053-ae6a-7201-bc74-8b0e7d563bd8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "LioRael <leo@lenso.dev>"
+    }
+  }
+}
